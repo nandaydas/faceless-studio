@@ -1,0 +1,11 @@
+{"scene": {"beach": "Sunny beach", "sea": "Stormy sea with two ships", "hall": "Dark stone hall with shelves of helmets", "workshop": "Amber workshop / hangar", "space": "Outer space, two planets and a pod (no people)", "crash": "Violet crash site with a smoking pod"},
+"cam": {"wide": "Wide: shows the place", "medium": "Medium: shows the people", "close": "Close: first person's face"},
+"light": {"place": "As the place is", "morning": "Morning", "sunset": "Sunset", "night": "Night", "storm": "Storm, grey", "eerie": "Eerie green"},
+"act": ["idle", "talk", "point", "cross", "shrug", "slump", "cheer", "tired", "wink", "lookSide", "think", "present", "proud", "eureka", "wave", "phone", "carry", "sip", "wipe", "raise", "salute"],
+"expr": ["neutral", "happy", "smirk", "worried", "surprised", "sad", "angry", "smug", "tired", "proud", "wink", "closed"],
+"card": {"none": "No card", "headline": "Headline (two lines)", "stamp": "Stamp (1-3 words)", "rows": "Rows (up to 3 facts)", "image": "Your own picture"},
+"sfx": {"none": "Swish only", "boom": "Boom", "impact": "Metal impact", "ding": "Ding", "rumble": "Rumble", "footsteps": "Footsteps", "splash": "Waves"},
+"mood": {"mystery": "Mystery", "playful": "Playful", "epic": "Epic", "calm": "Calm"},
+"hair": ["crop", "tuft", "bob", "bun", "curly", "bald", "swoop", "bowl", "long", "wild", "combed", "waves", "wig", "slick"],
+"fit": ["hoodie", "waistcoat", "apron", "labcoat", "suit", "tee", "cardigan", "robe", "tails", "field", "dress", "knit", "flight", "navy"],
+"hat": ["none", "pillbox", "captain"], "specs": ["none", "round", "square", "shades"], "beard": ["none", "full", "stubble", "goatee"], "stache": ["none", "walrus", "thin"]}

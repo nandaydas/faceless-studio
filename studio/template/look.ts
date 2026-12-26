@@ -1,0 +1,47 @@
+// bastion: violet crash world, amber workshop, blue-black space, green vault, slate sea, sunny beach. Every set brings its own lamps.
+import type {Tod} from '../../hotel-tv/src/engine/look/look';
+import {SHOT_REAL as R} from './timeline';
+import {stage} from './stage';
+import {P, key} from './project';
+import {now, setLight} from './light';
+import {CRASH, HANG, SPACE, VAULT, SEA, BEACH} from './places';
+const LIGHT = {beach: 'golden', sea: 'day', hall: 'indoor', workshop: 'golden', space: 'indoor', crash: 'day'} as const;
+export const TOD: [number, Tod][] = P.lines.map((l, i) => [R[key(i)], LIGHT[l.scene]]);
+export const INTERIOR = {shots: [] as string[], centre: [0, 0] as [number, number], pool: [0, 0, 0] as [number, number, number], lamp: [0, 3, 0] as [number, number, number], lampPt: [0, 2, 0] as [number, number, number], cool: [0, 3, 0] as [number, number, number], warm: [0, 2, 0] as [number, number, number]};
+export const MOOD = (_f: number) => 0;
+export const LAMPS: [number, number, number][] = [];
+export const SHAFTS: [number, number][] = [];
+export const TONE = false;
+export const INK = {widthNear: 9, widthFar: 7, concaveGain: 0.6, farOpacity: 0.85, fadeNear: 18, fadeFar: 30};
+export const DOF = 0.5;
+export const VIG = 0.45;
+export const SH = 0.9;
+export const MD = 0;
+export const AO = 0.6;
+export const AOR = 0.35;
+export const WORLD = 0.72;
+export const LAMP = '#ffe0b8';
+export const BLACK: [number, number, number] = [0.0, 0.0, 0.008];
+const G8 = {ky: [0.0, 0.032, 0.12, 0.37, 0.74, 0.955, 1], sat: [0.62, 0.56, 0.42] as [number, number, number], tintS: [0.02, -0.004] as [number, number], tintM: [0.006, -0.008] as [number, number], tintH: [0.006, -0.012] as [number, number]};
+/** getters: the engine reads these once per frame, after CHAR_LIGHT below has set the light mood */
+const graded = (sat: number[]) => ({...G8, sat: sat.map((v) => v * now.sat), tintM: [G8.tintM[0] + now.tint[0], G8.tintM[1] + now.tint[1]]});
+export const GRADE = {get indoor() { return graded([1.04, 1.02, 0.76]); }, get day() { return graded([0.84, 0.8, 0.62]); }, get golden() { return graded([0.84, 0.82, 0.62]); }};
+export const BLOOM = {threshold: 0.84, intensity: 0.42};
+export const DISSOLVE = 0;
+export const HARD_CUTS: string[] = [];
+const adj = (fill: number, skyFill: string) => ({sun: 0.0, fill: fill * now.fill, rim: 0.0, skyFill: now.skyFill ?? skyFill, sunCol: '#ffffff'});
+export const LIGHT_ADJ = {get indoor() { return adj(0.34, '#6a5aa8'); }, get day() { return adj(0.8, '#8a86e0'); }, get golden() { return adj(0.6, '#a8a0e0'); }};
+const c = (o: readonly number[], x: number, y: number, z: number): [number, number, number] => [o[0] + x, y, z];
+const ROOM = {
+  crash: {key: c(CRASH, -3.0, 4.6, 4.4), keyC: [0.64, 0.54, 0.5], amb: [0.44, 0.42, 0.56], back: c(CRASH, 3.4, 2.6, -4), backC: [1.5, 0.7, 0.45]},
+  hang: {key: c(HANG, -2.8, 4.2, 4), keyC: [0.68, 0.58, 0.46], amb: [0.5, 0.46, 0.5], back: c(HANG, 2.6, 3, -4), backC: [0.4, 1.0, 1.2]},
+  space: {key: c(SPACE, -3, 4, 4), keyC: [0.6, 0.55, 0.5], amb: [0.4, 0.42, 0.6], back: c(SPACE, 3, 2, -4), backC: [1.2, 0.8, 0.5]},
+  vault: {key: c(VAULT, -3.0, 4.6, 4.6), keyC: [0.64, 0.58, 0.52], amb: [0.46, 0.45, 0.52], back: c(VAULT, 2.6, 3.2, -4), backC: [0.3, 1.1, 0.6]},
+  sea: {key: c(SEA, -3.2, 4.6, 4.6), keyC: [0.58, 0.54, 0.5], amb: [0.46, 0.5, 0.6], back: c(SEA, 4, 2.4, -5), backC: [1.4, 0.95, 0.55]},
+  beach: {key: c(BEACH, -3, 5, 5), keyC: [0.7, 0.6, 0.44], amb: [0.54, 0.52, 0.54], back: c(BEACH, 3.4, 3.4, -4), backC: [1.5, 1.2, 0.6]},
+};
+/** the green blast lights the cut-outs, Doom's shadow takes the light away */
+export const CHAR_LIGHT = (f: number, _cam: {z: number}) => {
+  const st = stage(f), r = ROOM[st.where], m = setLight(f), k = 0.5 * st.fx.flash, d = 1 - 0.72 * st.crash.shadow;
+  return {...r, amb: r.amb.map((v, i) => v * d * m.face[i]) as [number, number, number], keyC: r.keyC.map((v, i) => (v + k * [0.4, 1, 0.6][i]) * d * m.side[i]) as [number, number, number], backC: r.backC.map((v, i) => (v + 1.2 * k) * d * m.back[i] + 0.9 * st.crash.shadow * [0.1, 1, 0.45][i]) as [number, number, number]};
+};

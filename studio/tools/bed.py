@@ -1,0 +1,58 @@
+"""Soft music bed + CC0 sound effects chosen per line.  bed.py <project folder>  -> public/bed.wav   (~/tools/chatterbox-venv/bin/python)
+Bed ~20 LU under the voice, low-passed, no reverb, ducked under speech; every cut gets a swish. Same recipe and levels as last-stark/tools/sfx_14.py."""
+import glob, json, re, subprocess, sys
+import numpy as np, pyloudnorm as pyln
+from scipy import signal
+from scipy.io import wavfile
+SR = 48000; R = sys.argv[1].rstrip('/') + '/'; A = __file__.rsplit('/', 3)[0] + '/assets/sfx_dl/'; KEN = A + 'kenney_impact/Audio/'; OGA = A + 'oga/'
+P = json.load(open(R + 'story/project.json')); tl = open(R + 'story/timeline.ts').read()
+SHOT = json.loads(re.search(r'SHOT_REAL[^=]*= (\{.*?\});', tl).group(1)); WORDS = json.loads(re.search(r'WORDS_REAL[^=]*= (\[.*?\]);', tl, re.S).group(1))
+rate, voice = wavfile.read(R + 'public/voice.wav'); assert rate == SR and voice.ndim == 1; voice = voice / 32768.0
+N = len(voice); meter = pyln.Meter(SR); LV = meter.integrated_loudness(voice); rng = np.random.default_rng(3)
+tt = lambda d: np.arange(int(d * SR)) / SR
+lp = lambda x, f: signal.lfilter(*signal.butter(2, f / (SR / 2), 'low'), x)
+env = lambda n, a, r: np.exp(-np.linspace(0, r, n)) * np.minimum(1, np.arange(n) / max(1, a * SR))
+hz = lambda m: 440 * 2 ** ((m - 69) / 12)
+def put(buf, x, t, g=1.0):
+    i = max(0, int(t * SR)); n = min(len(x), len(buf) - i)
+    if n > 0: buf[i:i + n] += x[:n] * g
+# music: plucked bass and pads; the mood picks chords and tempo
+MOOD = {'mystery': (92, [[45, 52, 57], [41, 53, 57], [48, 52, 55], [43, 50, 59]]), 'playful': (112, [[48, 52, 55], [45, 52, 57], [41, 53, 57], [43, 50, 59]]), 'epic': (84, [[45, 52, 57], [43, 50, 59], [41, 53, 57], [40, 52, 56]]), 'calm': (76, [[48, 55, 64], [41, 53, 60], [45, 52, 60], [43, 50, 59]])}
+bpm, chords = MOOD[P['mood']]; beat = 60 / bpm; bed = np.zeros(N); last = WORDS[-1][2]
+def pluck(m, d=0.6):
+    t = tt(d); f = hz(m); return lp((np.sin(2 * np.pi * f * t) + 0.35 * np.sin(4 * np.pi * f * t)) * env(len(t), 0.004, 8), 2200)
+def pad(ms, d):
+    t = tt(d); return lp(sum(np.sin(2 * np.pi * hz(m) * t) for m in ms), 1200) * np.minimum(1, t / 0.8) * np.minimum(1, (d - t) / 0.8)
+for bar in range(int(N / SR / (beat * 4)) + 1):
+    t0 = bar * beat * 4; c = chords[bar % 4]
+    if t0 < last - 1: put(bed, pad(c, beat * 4 + 0.3), t0, 0.15)
+    for k, m in enumerate([c[0] - 12, c[0] + 12, c[1] + 12, c[0] - 12, c[2] + 12, None, c[1] + 12, c[2] + 12]):
+        t = t0 + k * beat / 2
+        if m and t < last - 0.6: put(bed, pluck(m), t, 0.4 if m < 50 else 0.22)
+sp = np.convolve(np.abs(voice), np.ones(int(0.28 * SR)) / (0.28 * SR), 'same')
+bed = lp(bed * np.convolve(np.where(sp > 0.012, 0.25, 1.0), np.ones(int(0.18 * SR)) / (0.18 * SR), 'same'), 2200)
+bed *= 10 ** ((LV - 20.0 - meter.integrated_loudness(bed)) / 20)
+sfx = np.zeros(N)
+def hit(path, t, db, dur=None, r=1.0):
+    x = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True, check=True).stdout, np.float32).astype(float)
+    x = x[:int(dur * SR)] if dur else x; x = signal.resample_poly(x, 1000, int(1000 * r)) if r != 1 else x; put(sfx, x / (np.abs(x).max() + 1e-9) * 10 ** (db / 20), t)
+def synth(x, t, db): put(sfx, x / np.abs(x).max() * 10 ** (db / 20), t)
+boom = lambda t, db, f=42, d=1.3: synth(np.sin(2 * np.pi * (f * tt(d) + 14 * (1 - np.exp(-tt(d) * 9)))) * env(int(d * SR), 0.004, 6), t, db)
+def rumble(t, db, d=1.6): n = int(d * SR); synth(lp(rng.normal(0, 1, n), 420) * env(n, 0.05, 5), t, db)
+SW = sorted(glob.glob(OGA + 'swishes/swishes/*.wav')); DING = OGA + 'bell_ding1/bell_ding1.wav'; STAMP = OGA + 'RPGsounds_Kenney/OGG/bookClose.ogg'; assert SW
+for i, l in enumerate(P['lines']):
+    t = SHOT[f's{i + 1}']; end = SHOT.get(f's{i + 2}', last); k = l['sfx']; c = l['card']
+    if i: hit(SW[i % len(SW)], t - 0.05, -19)
+    if k == 'boom': boom(t + 0.05, -9)
+    if k == 'impact': hit(KEN + 'impactMetal_heavy_001.ogg', t + 0.05, -13, r=0.75)
+    if k == 'ding': hit(DING, t + 0.08, -20, dur=0.9)
+    if k == 'rumble': rumble(t + 0.05, -15, 2.0)
+    if k == 'footsteps':
+        for n in range(5): hit(KEN + f'footstep_concrete_00{n}.ogg', t + 0.2 + n * 0.24, -18)
+    if k == 'splash': n = int(max(1, end - t) * SR); synth(lp(rng.normal(0, 1, n), 700) * (0.6 + 0.4 * np.sin(np.arange(n) / SR * 2.1)) * np.minimum(1, np.arange(n) / 9600), t, -25)
+    if c['type'] == 'stamp': hit(STAMP, t + 0.1, -12, r=0.8)
+    if c['type'] == 'rows':
+        rows = [r for r in c.get('rows') or [] if r[0] or r[1]][:3]
+        for n in range(len(rows)): hit(STAMP, t + (end - t) * 0.8 * n / len(rows) + 0.15, -17)
+sfx *= min(1, 0.38 / (np.abs(sfx).max() + 1e-9)); mix = bed + sfx; mix *= min(1, 0.85 / np.abs(mix).max())
+wavfile.write(R + 'public/bed.wav', SR, (np.stack([mix, mix], 1) * 32767).astype(np.int16)); print(f'bed {LV - meter.integrated_loudness(bed):.1f} LU under the voice')

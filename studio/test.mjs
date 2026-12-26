@@ -1,0 +1,32 @@
+// node test.mjs : starts the server on a spare port in an empty folder and checks the parts that guard files. No rendering, no Claude calls.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtempSync, existsSync, readFileSync, mkdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {clean, script, slugOf, blocked, shotKey} from './project.mjs';
+import {parseReply, apply, prompt, readResult, meter} from './claude.mjs';
+assert.equal(slugOf("Why Doom's Café / ../x?"), 'why-dooms-cafe-x');
+const c = clean({title: 'x', lines: [{text: 'Hi [s9]\nthere', scene: 'nope', who: [{c: 7}], card: {type: 'image', img: '../../secret.png'}}], cast: [{main: 'red;}'}]});
+assert.equal(script(c), '[s1] Hi s9 there\n'); assert.equal(c.lines[0].scene, 'beach'); assert.deepEqual(c.lines[0].who, []); assert.equal(c.lines[0].card.img, ''); assert.equal(c.cast[0].main, '#2f7a8c'); assert.match(blocked(c), /picture/);
+assert.equal(c.lines[0].light, 'place'); assert.equal(c.lines[0].zoom, 1); assert.equal(clean({lines: [{text: 'a', zoom: 9}]}).lines[0].zoom, 1.4);
+const two = clean({lines: [{text: 'a', who: [{c: 0}]}, {text: 'b'}], cast: [{name: 'Q'}]}), k0 = shotKey(two, 0), k1 = shotKey(two, 1); two.cast[0].hair = 'bun'; assert.notEqual(shotKey(two, 0), k0); assert.equal(shotKey(two, 1), k1);   // a new haircut only dates the pictures that character is in
+assert.throws(() => parseReply('script', 'sorry'), /JSON/); assert.throws(() => parseReply('script', '{"title":"a"}'), /missing/); assert.throws(() => apply('shots', c, {lines: []}), /planned 0/);
+assert.deepEqual(readResult({out: '{"is_error":false,"structured_output":{"a":1}}', err: ''}), {a: 1}); assert.throws(() => readResult({out: '{"is_error":true,"result":"usage limit reached"}', err: ''}), /limit is reached/); assert.throws(() => readResult({out: '', err: 'x'}), /no answer/);
+const ch = apply('change', c, {tag: '', covers: [], mood: 'calm', cast: [], signs: {}, lines: [{scene: 'sea', card: {type: 'none'}}]}); assert.equal(ch.lines[0].text, c.lines[0].text); assert.equal(ch.lines[0].scene, 'sea'); assert.throws(() => apply('change', c, {lines: []}), /lost count/); assert.match(prompt('change', {...c, request: 'WISH-1', times: [2]}, ''), /WISH-1[^]*\[2\.0s\]/);
+const m = meter(), ev = (o) => m.line(JSON.stringify(o)); ev({event: {type: 'message_start', message: {usage: {input_tokens: 2, cache_creation_input_tokens: 98}}}}); ev({event: {type: 'content_block_delta', delta: {partial_json: 'x'.repeat(40)}}}); assert.deepEqual([m.u.in, m.u.out, m.u.exact], [100, 20, false]);
+ev({event: {type: 'message_delta', usage: {output_tokens: 14}}}); assert.deepEqual([m.u.out, m.u.exact], [14, true]); ev({type: 'rate_limit_event', rate_limit_info: {unifiedWindows: {five_hour: {utilization: 0.5, resetsAt: 9}}}}); assert.deepEqual(m.u.limits, {session: {used: 0.5, resets: 9000}, week: null}); m.line('not json');
+assert.match(prompt('script', c, 'NOTE-1'), /NOTE-1/);
+const root = mkdtempSync(path.join(tmpdir(), 'studio-')), port = 4990, U = `http://127.0.0.1:${port}`; mkdirSync(path.join(root, 'old-video'));
+const s = spawn(process.execPath, ['server.mjs'], {cwd: import.meta.dirname, env: {...process.env, STUDIO_PORT: port, STUDIO_ROOT: root}, stdio: ['ignore', 'pipe', 'inherit']}); await new Promise((r) => s.stdout.once('data', r));
+const call = async (p, method = 'GET', body, headers = {}) => { const r = await fetch(U + p, {method, headers: {origin: U, ...headers}, body}); return [r.status, await r.json().catch(() => null)]; };
+try {
+  assert.equal((await call('/api/projects', 'POST', '{"title":"Hi"}', {origin: 'http://evil.example'}))[0], 403);
+  assert.equal((await call('/api/projects', 'POST', '{"title":"Old video"}'))[0], 409);   // never takes over a folder it did not make
+  const [st, p] = await call('/api/projects', 'POST', '{"title":"My test"}'); assert.equal(st, 200); assert.equal(p.slug, 'my-test');
+  assert.equal((await call('/api/projects/my-test', 'PUT', JSON.stringify({...p.project, lines: [{text: 'One two.'}]})))[1].project.lines[0].text, 'One two.');
+  assert.equal((await call('/api/projects/old-video'))[0], 404); assert.equal((await call('/api/projects/..%2Fx'))[0], 404); assert.equal((await call('/file/my-test/renders/..%2Fstudio.json'))[0], 404); assert.equal((await call('/..%2fserver.mjs'))[0], 404);
+  await call('/api/projects/my-test/run', 'POST', '{"kind":"preview"}'); await new Promise((r) => setTimeout(r, 200)); assert.match((await call('/api/job'))[1].error, /voice recording/);
+  assert.equal((await call('/api/projects/my-test/image', 'POST', 'not a picture'))[0], 400);
+  assert.ok(existsSync(path.join(root, 'my-test/studio.json'))); JSON.parse(readFileSync(path.join(root, 'my-test/studio.json'))); console.log('all checks passed');
+} finally { s.kill(); }
