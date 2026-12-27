@@ -31,9 +31,11 @@ jobs:
         run: |
           irm https://claude.ai/install.ps1 | iex
           ~/.local/bin/claude --version
-          $h = @{Origin = 'http://127.0.0.1:4977'}; $u = 'http://127.0.0.1:4977/api/projects'
-          Invoke-RestMethod $u -Method Post -Headers $h -Body '{"title":"Claude test"}' | Out-Null
-          try { Invoke-RestMethod "$u/claude-test/claude" -Method Post -Headers $h -Body '{"kind":"script"}'; throw 'expected a sign-in message' } catch { $m = "$($_.ErrorDetails.Message)"; if (-not $m) { $m = (New-Object IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() }; $m; if ($m -notmatch 'not signed in') { throw 'wrong message' } }
+      - name: Claude Code answers the app
+        shell: bash
+        run: |
+          curl -s -H 'Origin: http://127.0.0.1:4977' -d '{"title":"Claude test"}' http://127.0.0.1:4977/api/projects > /dev/null
+          curl -s -H 'Origin: http://127.0.0.1:4977' -d '{"kind":"script"}' http://127.0.0.1:4977/api/projects/claude-test/claude | tee /dev/stderr | grep -q 'not signed in'
       - name: Make a real video
         run: |
           Add-Type -AssemblyName System.Speech; $v = New-Object System.Speech.Synthesis.SpeechSynthesizer; $v.SetOutputToWaveFile("$PWD\voice.wav")

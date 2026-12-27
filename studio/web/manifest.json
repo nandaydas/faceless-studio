@@ -1,1 +1,1 @@
-{"name": "Faceless Studio", "short_name": "Studio", "start_url": "/", "display": "standalone", "background_color": "#15171c", "theme_color": "#15171c", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png"}]}
+{"name": "Faceless Studio", "short_name": "Studio", "start_url": "/", "display": "standalone", "background_color": "#161615", "theme_color": "#161615", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}, {"src": "/icon.png", "sizes": "512x512", "type": "image/png"}]}

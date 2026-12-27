@@ -121,7 +121,7 @@ async function api(req, parts, q) {
   if (what !== 'projects') throw new Oops('Not found.', 404);
   if (!slug) {
     if (m === 'POST') { const d = await data(req), title = String(d.title ?? '').trim(), s = slugOf(title); if (!s) throw new Oops('Give the video a name with letters or numbers.'); if (existsSync(dir(s)) || existsSync(path.join(ENGINE, 'public', s))) throw new Oops('A folder with that name already exists. Pick another name.', 409); await fs.mkdir(dir(s)); await save(s, {title, topic: d.topic, lines: [], cast: []}); return info(s); }
-    const out = []; for (const s of await ls(ROOT)) if (/^[a-z0-9-]+$/.test(s) && existsSync(path.join(ROOT, s, 'studio.json'))) out.push({slug: s, title: (await load(s)).title, finals: (await ls(path.join(ROOT, s, 'renders'))).filter((f) => f.endsWith('.mp4')).length, at: statSync(path.join(ROOT, s, 'studio.json')).mtimeMs});
+    const out = []; for (const s of await ls(ROOT)) if (/^[a-z0-9-]+$/.test(s) && existsSync(path.join(ROOT, s, 'studio.json'))) out.push({...await info(s), at: statSync(path.join(ROOT, s, 'studio.json')).mtimeMs});
     return out.sort((a, b) => b.at - a.at);
   }
   const p = await load(slug), D = dir(slug);
