@@ -39,14 +39,13 @@ Characters, places, signs and logos are always original designs. The narration, 
 Follow the channel memory the user keeps, given in <channel_memory>.`;
 export const isKind = (k) => Object.hasOwn(KINDS, k);
 const context = (memory) => `<channel_memory>\n${memory}\n</channel_memory>`;
-/** the same request as text, for pasting into Claude by hand */
-export const prompt = (kind, p, memory) => `${SYSTEM}\n\n${context(memory)}\n\n${KINDS[kind].ask(p)}\n\nReply with only one JSON object that matches this schema:\n${JSON.stringify(KINDS[kind].schema)}`;
+export const prompt = (kind, p, memory) => `${context(memory)}\n\n${KINDS[kind].ask(p)}`;
 export function parseReply(kind, text) {
-  let r; try { r = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { throw new Error('That reply is not complete JSON. Copy the whole answer from Claude and paste it again.'); }
+  let r; try { r = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { throw new Error('Claude sent an incomplete answer (not JSON). Try again.'); }
   const missing = KINDS[kind].schema.required.filter((k) => !(k in r)); if (missing.length) throw new Error(`That reply is missing: ${missing.join(', ')}.`);
   return r;
 }
-const CONNECT = 'Claude is not signed in with your Claude plan. See “Connect Claude” on the Channel memory page, or use “Copy for Claude”.';
+const CONNECT = 'Claude is not signed in with your Claude plan. See “Connect Claude” on the Channel memory page.';
 const BIN = path.join(os.homedir(), '.local/bin', process.platform === 'win32' ? 'claude.exe' : 'claude');
 /** run the user's own Claude Code; keys and Console profiles are kept out so requests only ever use the claude.ai plan */
 function cli(args, input = '', onLine) {
@@ -87,7 +86,7 @@ export function readResult({out, err}) {
 export async function ask(kind, p, memory, onUse) {
   let who = {}; try { who = JSON.parse((await cli(['auth', 'status'])).out); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
   if (who.authMethod !== 'claude.ai') throw new Error(CONNECT);
-  const m = meter(onUse), r = await cli(['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--json-schema', JSON.stringify(KINDS[kind].schema), '--system-prompt', SYSTEM, '--effort', 'medium', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence'], `${context(memory)}\n\n${KINDS[kind].ask(p)}`, m.line);
+  const m = meter(onUse), r = await cli(['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--json-schema', JSON.stringify(KINDS[kind].schema), '--system-prompt', SYSTEM, '--effort', 'medium', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence'], prompt(kind, p, memory), m.line);
   return parseReply(kind, JSON.stringify(readResult({...r, out: r.out.split('\n').findLast((l) => l.startsWith('{') && l.includes('"type":"result"')) ?? ''})));
 }
 /** put Claude's answer into the project; the caller runs clean() */

@@ -14,10 +14,9 @@ const saved = (t) => { const e = $('#saved'); if (e) e.textContent = t; };
 const edit = () => { dirty = true; saved('Saving…'); clearTimeout(wait); wait = setTimeout(act(flush), 500); };
 function flush() { clearTimeout(wait); return (saving = saving.catch(() => {}).then(async () => { if (!dirty || !cur) return; dirty = false; const slug = cur.slug; try { const r = await api('projects/' + slug, 'PUT', P()); if (cur?.slug === slug) { cur.voice = r.voice; cur.blocked = r.blocked; cur.stills = r.stills; if (!dirty) saved('Saved'); head(); } } catch (e) { dirty = true; saved('Not saved'); throw e; } })); }
 addEventListener('beforeunload', (e) => { if (dirty) { flush(); e.preventDefault(); } });
-async function open(slug) { await flush(); cur = await api('projects/' + slug); page = 'video'; sel = 0; tab = 'script'; lessons = null; wish = said = ''; before = null; draw(); count(); }
+async function open(slug) { await flush(); cur = await api('projects/' + slug); page = 'video'; sel = 0; tab = 'script'; lessons = null; wish = said = ''; before = null; draw(); count(); begin(); }
 /** do something that throws work away, with an Undo that puts the whole project back */
-const restore = (old, slug) => act(async () => { if (cur?.slug !== slug || busy) return say('Open that video again, then undo.'); P2(old); edit(); await flush(); draw(); });
-const P2 = (p) => { cur.project = p; before = null; said = ''; };
+const restore = (old, slug) => act(async () => { if (cur?.slug !== slug || busy) return say(busy ? 'Wait for Claude to finish first.' : 'Go back to that video first.'); cur.project = old; before = null; said = ''; edit(); await flush(); draw(); });
 const risky = (what, fn) => () => { const old = structuredClone(P()), slug = cur.slug; fn(); edit(); draw(); say(what, true, restore(old, slug)); };
 async function reload() { await flush(); cur = await api(at()); list = await api('projects'); draw(); }
 const run = act(async (kind, line) => { await flush(); job = await api(at('/run'), 'POST', {kind, line}); draw(); poll(); });
@@ -33,11 +32,15 @@ for (const k of ['dragover', 'drop']) addEventListener(k, (e) => e.preventDefaul
 const opened = new Set(), fold = (key, title, hint, ...kids) => h('details.panel', {open: opened.has(key), ontoggle: (e) => opened[e.target.open ? 'add' : 'delete'](key)}, h('summary', {}, h('h2', {}, title), h('span.dim.small', {}, hint)), h('div.lines', {}, kids));
 const running = () => job?.state === 'running';
 // ---- Claude ----
-const claude = (kind) => act(async () => { await flush(); const old = structuredClone(P()), slug = cur.slug; busy = kind; draw(); try { const r = await api(at('/claude'), 'POST', {kind, request: wish}); if (cur?.slug === slug) took(kind, r, old); } finally { busy = ''; draw(); count(); } });
+const claude = (kind) => act(async () => { await flush(); const old = structuredClone(P()), slug = cur.slug; busy = kind; draw(); try { const r = await api(at('/claude'), 'POST', {kind, request: wish}); if (cur?.slug === slug) took(kind, r, old); } finally { busy = ''; draw(); count(); begin(); } });
 const took = (kind, r, old) => { if ({script: old.lines.length, shots: old.cast.length, kit: old.kit.ytTitle}[kind]) say('Claude replaced your earlier version.', true, restore(old, cur.slug)); if (kind === 'learn') lessons = r.lessons; else cur = r; if (kind === 'change') { before = old; said = r.said || 'Done.'; wish = ''; } };
-const byHand = (kind) => act(async () => { await flush(); const {prompt} = await api(at('/claude'), 'POST', {kind, mode: 'copy', request: wish}); await navigator.clipboard.writeText(prompt);
-  const box = h('textarea', {rows: 9, required: true, placeholder: '{ … }'}), d = h('dialog', {onclose: () => d.remove()}, h('form', {onsubmit: act(async (e) => { e.preventDefault(); const r = await api(at('/claude'), 'POST', {kind, mode: 'paste', reply: box.value}); took(kind, r, structuredClone(P())); d.close(); draw(); })}, h('h2', {}, 'Paste this into Claude'), h('p', {}, 'The request, with your channel memory, is on your clipboard. Paste it into a new Claude chat, copy the whole answer and paste it here.'), h('label', {}, "Claude's answer", box), h('div.row', {}, h('button.main', {}, 'Use this answer'), h('button', {type: 'button', onclick: () => d.close()}, 'Cancel')))); document.body.append(d); d.showModal(); });
-const num = (n) => n.toLocaleString('en'), working = () => { const l = used?.live; return !l?.in ? 'Claude is working…' : `Claude is working… ${l.exact ? '' : 'about '}${num(l.out)} tokens written`; };
+// each part Claude makes starts by itself the first time you reach it empty; the button is for trying again
+const tried = new Set();
+function begin() {
+  if (busy || page !== 'video') return; const p = P(), kind = tab === 'script' ? !p.lines.length && 'script' : cur.blocked ? '' : tab === 'scenes' ? !p.cast.length && 'shots' : tab === 'post' && !p.kit.ytTitle && 'kit', key = cur.slug + ' ' + kind;
+  if (kind && !tried.has(key)) { tried.add(key); claude(kind)(); }
+}
+const num = (n) => n.toLocaleString('en'), working = () => { const l = used?.live; return !l?.out ? 'Claude is working…' : `Claude is working… ${l.exact ? '' : 'about '}${num(l.out)} tokens written`; };
 async function count() { try { used = await api('usage' + (page === 'video' && cur ? '?slug=' + cur.slug : '')); } catch { return; } meterBox(); if (busy) for (const b of document.querySelectorAll('[data-busy]')) b.textContent = working(); }
 setInterval(() => { if (busy) count(); }, 700);
 function meterBox() {
@@ -47,7 +50,7 @@ function meterBox() {
   box.replaceChildren(...[h('strong', {}, 'Claude tokens'), l && h('div.now', {}, row('Read now', num(l.in)), row('Written now', (l.exact ? '' : '~') + num(l.out))), page === 'video' && row('This video', all(video)), row('Today', all(today)),
     limits && limit('5-hour limit', limits.session), limits && limit('Weekly limit', limits.week), h('small', {}, limits ? `Limits include your Claude chats. Checked ${when(limits.at)}.` : 'Your plan limits show here after the next request.')].filter(Boolean));
 }
-const ai = (kind, label, main) => h('div.row', {}, h(main ? 'button.main' : 'button', {disabled: !!busy, 'data-busy': busy === kind, onclick: claude(kind)}, busy === kind ? working() : label), h('button.link', {disabled: !!busy, onclick: byHand(kind)}, 'Copy for Claude'));
+const ai = (kind, label, main) => h('div.row', {}, h(main ? 'button.main' : 'button', {disabled: !!busy, 'data-busy': busy === kind, onclick: claude(kind)}, busy === kind ? working() : label));
 // ---- pages ----
 const newLine = () => ({text: '', scene: 'beach', cam: 'medium', light: 'place', zoom: 1, sfx: 'none', who: P().cast.length ? [{c: 0, act: 'talk', expr: 'neutral'}] : [], card: {type: 'none', a: '', b: '', rows: [], img: ''}});
 const copyScript = (main) => h(main ? 'button.main' : 'button', {onclick: act(async () => { await navigator.clipboard.writeText(P().lines.map((l) => l.text).join('\n')); say('Script copied. Paste it into ElevenLabs.', true); })}, 'Copy for ElevenLabs');
@@ -57,7 +60,7 @@ const VIEWS = {
     return [h('.panel', {}, text('What is the video about?', p, 'topic', {rows: 3, placeholder: 'A question people search for, plus anything Claude should know'}), h('div.row', {}, ai('script', p.lines.length ? 'Rewrite with Claude' : 'Write with Claude', !p.lines.length)), p.lines.length > 0 && h('p.small.dim', {}, 'Rewriting replaces the lines below. You can undo it.')),
       h('.panel', {}, h('div.row', {}, h('h2.grow', {}, 'Script'), count, p.lines.length > 0 && copyScript()), h('p.small.dim', {}, 'Each line is one picture.'),
         h('.lines', {}, p.lines.map((l, i) => h('.line', {}, h('span.n', {}, i + 1), h('textarea', {rows: Math.max(1, Math.ceil(l.text.length / 85)), value: l.text, 'aria-label': `Line ${i + 1}`, oninput: (e) => { l.text = e.target.value; edit(); tally(); }}), h('div.row', {}, h('button', {title: 'Add a line below', 'aria-label': `Add a line below line ${i + 1}`, onclick: () => { p.lines.splice(i + 1, 0, newLine()); edit(); draw(); }}, '+'), h('button', {title: 'Delete this line', 'aria-label': `Delete line ${i + 1}`, onclick: risky(`Line ${i + 1} deleted.`, () => { p.lines.splice(i, 1); sel = 0; })}, '×'))))),
-        !p.lines.length && act2('Or write it yourself', () => { p.lines.push(newLine()); edit(); draw(); })),
+        !p.lines.length && !busy && act2('Or write it yourself', () => { p.lines.push(newLine()); edit(); draw(); })),
       p.facts.length > 0 && h('.panel', {}, h('h2', {}, 'Check these before you record'), h('ul', {}, p.facts.map((f) => h('li', {}, f))))];
   },
   voice() {
@@ -78,7 +81,7 @@ const VIEWS = {
     const card = {headline: () => h('.fields', {}, text('White line', l.card, 'a', {maxLength: 40}), text('Yellow line', l.card, 'b', {maxLength: 40})), stamp: () => text('Words', l.card, 'a', {maxLength: 40}), rows: () => l.card.rows.map((r, i) => h('.fields', {}, text(`Row ${i + 1} label`, r, 0, {maxLength: 40}), text('Fact', r, 1, {maxLength: 40}))),
       image: () => [drop('Drop a picture you may use, or click to choose it', 'png, jpg or webp', '.png,.jpg,.jpeg,.webp', false, async (f) => { l.card.img = (await api(at('/image'), 'POST', f)).img; edit(); draw(); }), l.card.img && h('img', {src: url('public', l.card.img), alt: 'Your picture', style: 'max-height:120px;justify-self:start'})]}[l.card.type]?.();
     const move = (n, label, t) => h('button', {disabled: !p.lines[sel + n], 'aria-label': label, title: label, onclick: () => { sel += n; draw(); }}, t), group = (t, ...kids) => h('.group', {}, h('h3', {}, t), kids);
-    return [h('.panel.row', {}, h('p.grow', {}, p.cast.length ? 'Pick a line, then change its picture.' : 'Claude can pick the cast, places, cameras and cards. You can change any of it after.'), ai('shots', p.cast.length ? 'Plan again with Claude' : 'Plan with Claude', !p.cast.length)),
+    return [h('.panel.row', {}, h('p.grow', {}, p.cast.length ? 'Pick a line, then change its picture.' : 'Claude picks the cast, places, cameras and cards. You can change any of it after.'), ai('shots', p.cast.length ? 'Plan again with Claude' : 'Plan with Claude', !p.cast.length)),
       h('.scenes', {}, h('.list', {}, p.lines.map((x, i) => h('button', {'aria-current': i === sel ? 'true' : null, onclick: () => { sel = i; draw(); }}, cur.stills[i] ? h('img', {src: url('work', `still-${i}.jpg`, cur.stills[i].at), alt: '', loading: 'lazy'}) : h('span.blank', {}, i + 1), h('span', {}, `${i + 1}. ${x.text}`)))),
         h('.shot', {}, h('.phone', {}, still ? h('img', {src: url('work', `still-${sel}.jpg`, still.at), alt: `Picture for line ${sel + 1}`}) : h('p', {}, cur.voice ? 'Not drawn yet' : 'Pictures can be drawn once the voice is in.'), h('span.flag', {id: 'stale'})),
           h('div.row', {}, move(-1, 'Previous line', '‹'), h('button.grow', {disabled: running() || !cur.voice, onclick: () => run('still', sel)}, still ? 'Draw again' : 'Draw this line'), move(1, 'Next line', '›'))),
@@ -114,17 +117,17 @@ const VIEWS = {
   },
 };
 const act2 = (label, fn) => h('button', {onclick: fn}, label);
-const go = act(async (t) => { await flush(); tab = t; draw(); $('#main').scrollTop = 0; });
+const go = act(async (t) => { await flush(); tab = t; draw(); $('#main').scrollTop = 0; begin(); });
 async function memoryPage() {
   const m = await api('memory'); let t = m.text; const note = h('input', {placeholder: 'For example: end more videos on a question', 'aria-label': 'Something to remember'});
   return [h('h1', {}, 'Channel memory'), h('p.dim', {}, 'Claude reads this before every script, shot plan and posting kit. It also sees the names of your past videos, so topics do not repeat.'),
     h('form.row', {onsubmit: act(async (e) => { e.preventDefault(); if (!note.value.trim()) return; await api('memory', 'POST', {note: note.value}); say('Claude will remember that.', true); draw(); })}, h('div.grow', {}, note), h('button.main', {}, 'Remember')),
     h('.panel', {}, h('label', {}, 'Everything it knows', h('textarea', {rows: 22, value: t, oninput: (e) => (t = e.target.value)})), h('div', {}, h('button', {onclick: act(async () => { await api('memory', 'PUT', {text: t}); say('Memory saved.', true); })}, 'Save memory'))),
-    h('.panel', {}, h('h2', {}, 'Connect Claude'), h('p', {}, 'The Claude buttons use your own Claude plan through Claude Code on this computer, and count toward the same limits as your chats. If they stop working, sign in again in Terminal:'), h('p', {}, h('code', {}, '~/.local/bin/claude auth login --claudeai')), h('p.small.dim', {}, '“Copy for Claude” works without any of this. This connection is for you only: do not share the app with it.'))];
+    h('.panel', {}, h('h2', {}, 'Connect Claude'), h('p', {}, 'The Claude buttons use your own Claude plan through Claude Code on this computer, and count toward the same limits as your chats. If they stop working, sign in again in Terminal:'), h('p', {}, h('code', {}, '~/.local/bin/claude auth login --claudeai')), h('p.small.dim', {}, 'This connection is for you only: do not share the app with it.'))];
 }
 function home() {
-  const o = {title: ''}; return [h('h1', {}, 'Your videos'), h('form.panel.row', {onsubmit: act(async (e) => { e.preventDefault(); const r = await api('projects', 'POST', o); list = await api('projects'); await open(r.slug); })}, h('div.grow', {}, h('input', {required: true, maxLength: 80, autofocus: true, 'aria-label': 'Name of the new video', placeholder: 'Name a new video, like “Why the lighthouse went dark”', oninput: (e) => (o.title = e.target.value)})), h('button.main', {}, 'Create video')),
-    list.length ? h('.board', {}, list.map((x) => { const n = nextOf(x); return h('button.tile', {onclick: act(async () => { await open(x.slug); if (n) go(n); })}, h('.phone', {}, x.covers[0] ? h('img', {src: `/file/${x.slug}/renders/${x.covers[0][0]}?${x.covers[0][1]}`, alt: '', loading: 'lazy'}) : x.stills[0] ? h('img', {src: `/file/${x.slug}/work/still-0.jpg?${x.stills[0].at}`, alt: '', loading: 'lazy'}) : h('p', {}, 'No picture yet')), h('b', {}, x.project.title), h('span.small.dim', {}, n ? `Next: ${STEPS[n].toLowerCase()}` : 'Ready to post')); })) : h('p.dim', {}, 'Name your first video to start. You write the script, add a voice, check the pictures, then render. Everything stays on this computer.')];
+  const o = {topic: ''}; return [h('h1', {}, 'Your videos'), h('form.panel.row', {onsubmit: act(async (e) => { e.preventDefault(); const r = await api('projects', 'POST', {title: o.topic.trim().slice(0, 80), topic: o.topic}); list = await api('projects'); await open(r.slug); })}, h('div.grow', {}, h('input', {required: true, maxLength: 500, autofocus: true, 'aria-label': 'What is the new video about?', placeholder: 'What is the new video about? Claude starts writing right away', oninput: (e) => (o.topic = e.target.value)})), h('button.main', {}, 'Create video')),
+    list.length ? h('.board', {}, list.map((x) => { const n = nextOf(x); return h('button.tile', {onclick: act(async () => { await open(x.slug); if (n) go(n); })}, h('.phone', {}, x.covers[0] ? h('img', {src: `/file/${x.slug}/renders/${x.covers[0][0]}?${x.covers[0][1]}`, alt: '', loading: 'lazy'}) : x.stills[0] ? h('img', {src: `/file/${x.slug}/work/still-0.jpg?${x.stills[0].at}`, alt: '', loading: 'lazy'}) : h('p', {}, 'No picture yet')), h('b', {}, x.project.title), h('span.small.dim', {}, n ? `Next: ${STEPS[n].toLowerCase()}` : 'Ready to post')); })) : h('p.dim', {}, 'Say what your first video is about. Claude writes the script, you add a voice, Claude plans the pictures, then you render. Your videos stay on this computer.')];
 }
 const STEPS = {script: 'Script', voice: 'Voice', scenes: 'Scenes', board: 'Storyboard', render: 'Render', post: 'Posting'};
 const doneOf = (c) => ({script: !c.blocked, voice: !!c.voice?.current, scenes: c.project.cast.length > 0, board: c.project.lines.length > 0 && c.project.lines.every((_, i) => c.stills[i]?.fresh), render: c.finals.length > 0, post: !!c.project.kit.ytTitle});

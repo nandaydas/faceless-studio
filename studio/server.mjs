@@ -51,7 +51,8 @@ async function build(slug, p) {   // voice timing, then the story folder the eng
   const pub = path.join(ENGINE, 'public', slug); await link(pub, path.join(D, 'public')); if ((await fs.realpath(pub)) !== (await fs.realpath(path.join(D, 'public')))) throw new Oops(`Another video already uses the name ${slug}.`);
   return S;
 }
-const remotion = (S, args) => run(process.execPath, [path.join(ENGINE, 'node_modules/@remotion/cli/remotion-cli.js'), ...args], {env: {VIDEO_DIR: S, REMOTION_LOOK: 'lite'}});
+const remotion = (S, args) => run(process.execPath, [path.join(ENGINE, 'node_modules/@remotion/cli/remotion-cli.js'), ...args, '--timeout=120000'],   // the default 30 s is too short without a fast graphics card
+  {env: {VIDEO_DIR: S, REMOTION_LOOK: 'lite'}});
 async function frameOf(S, i) { const R = JSON.parse((await fs.readFile(path.join(S, 'timeline.ts'), 'utf8')).match(/SHOT_REAL[^=]*= (\{.*?\});/)[1]), end = Number((await fs.readFile(path.join(S, 'timeline.ts'), 'utf8')).match(/VOICE_END = ([\d.]+)/)[1]), a = R[`s${i + 1}`], b = R[`s${i + 2}`] ?? end - 1; return Math.round((a + (b - a) * 0.6) * 30); }
 const kitText = (p, file) => `# Posting kit: ${p.title}\n\nFile: ${file}\nCovers: cover_1.jpg, cover_2.jpg, youtube_1280x720.jpg\n\n` + [['YouTube title', 'ytTitle'], ['YouTube description', 'ytDescription'], ['YouTube tags', 'ytTags'], ['Instagram / Facebook caption', 'caption'], ['Pinned comment', 'pinned'], ['Instagram poll', 'igPoll'], ['Facebook poll', 'fbPoll'], ['Facts and notes', 'notes']].map(([h, k]) => `## ${h}\n${p.kit[k] || '(not written yet)'}\n`).join('\n');
 async function drawLines(slug, p, D, lines) {   // all pictures in one run: the engine starts only once
@@ -136,9 +137,8 @@ async function api(req, parts, q) {
     if (!claude.isKind(d.kind)) throw new Oops('Unknown request.'); if (d.kind !== 'script' && !p.lines.length) throw new Oops('Write the script first.');
     const past = (await Promise.all((await ls(ROOT)).filter((s) => s !== slug && /^[a-z0-9-]+$/.test(s) && existsSync(path.join(ROOT, s, 'renders'))).map(async (s) => (await json(path.join(ROOT, s, 'studio.json')))?.title ?? s.replaceAll('-', ' ')))).join(', '), mem = `${await memory()}\nVideos already made (don't repeat a topic): ${past}`;
     const q2 = d.kind !== 'change' ? p : {...p, request: String(d.request ?? '').trim().slice(0, 4000), times: Object.values(JSON.parse((await fs.readFile(path.join(D, 'story/timeline.ts'), 'utf8').catch(() => '')).match(/SHOT_REAL[^=]*= (\{.*?\});/)?.[1] ?? '{}'))};
-    if (d.kind === 'change' && d.mode !== 'paste' && !q2.request) throw new Oops('Write what you want changed first.');
-    if (d.mode === 'copy') return {prompt: claude.prompt(d.kind, q2, mem)};
-    const r = d.mode === 'paste' ? claude.parseReply(d.kind, String(d.reply ?? '')) : await askClaude(slug, d.kind, q2, mem); if (d.kind === 'learn') return {lessons: r.lessons};
+    if (d.kind === 'change' && !q2.request) throw new Oops('Write what you want changed first.');
+    const r = await askClaude(slug, d.kind, q2, mem); if (d.kind === 'learn') return {lessons: r.lessons};
     const now = await load(slug), next = await save(slug, claude.apply(d.kind, now, r)); if (d.kind === 'kit' && existsSync(path.join(D, 'renders/posting-kit.md'))) await fs.writeFile(path.join(D, 'renders/posting-kit.md'), kitText(next, (await info(slug)).finals[0] ?? '')); return {...(await info(slug)), said: r.summary};
   }
   throw new Oops('Not found.', 404);
