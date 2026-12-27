@@ -65,7 +65,7 @@ const VIEWS = {
   },
   voice() {
     const v = cur.voice, script = P().lines.map((l) => l.text).join(' ');
-    return [!v && P().lines.length > 0 && h('.panel', {}, h('h2', {}, 'Record it in ElevenLabs'), h('p.dim', {}, 'Copy the script, make the voice in ElevenLabs, then add the file here.'), h('div', {}, copyScript(true))),
+    return [(!v || v.other) && P().lines.length > 0 && h('.panel', {}, h('h2', {}, 'Record it in ElevenLabs'), h('p.dim', {}, 'Copy the script, make the voice in ElevenLabs, then add the file here.'), h('div', {}, copyScript(true))),
       h('.panel', {}, h('h2', {}, 'Your recording'), drop(v ? 'Drop a new recording here to replace it' : 'Drop the recording here, or click to choose it', 'mp3, wav or m4a', '.mp3,.wav,.m4a', running(), async (f) => { await flush(); cur = await api(at('/voice?ext=' + f.name.split('.').at(-1).toLowerCase()), 'POST', f); draw(); if (!cur.blocked) run('voice'); }),
       v?.current && h('div', {}, h('audio', {controls: true, src: url('public', 'voice.wav', v.seconds)}), h('p', {}, `${v.seconds} seconds. The timing follows this recording.`)),
       v?.other && !running() && h('p.note.bad', {}, `This recording is for another script. It says: “${v.heard.split(' ').slice(0, 16).join(' ')}…”`),
