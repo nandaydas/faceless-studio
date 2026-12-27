@@ -1,8 +1,8 @@
 import {Config} from '@remotion/cli/config';
 import path from 'path';
 import webpack from 'webpack';
-// Mac: use the GPU (Metal). Other systems keep Remotion's default.
-if (process.platform === 'darwin') Config.setChromiumOpenGlRenderer('angle');
+// Mac and Windows: use the GPU (Metal, Direct3D). Other systems keep Remotion's default.
+if (process.platform !== 'linux') Config.setChromiumOpenGlRenderer('angle');
 // @story = $VIDEO_DIR (a video's own folder, e.g. ~/faceless-shorts/ancient-jar/story) or src/videos/<VIDEO> (render.command sets VIDEO).
 // LIGHT: REMOTION_LOOK=lite (default) | full. "full" swaps engine/chars for engine/chars_full (face light + brush line weight).
 Config.overrideWebpackConfig((c) => {

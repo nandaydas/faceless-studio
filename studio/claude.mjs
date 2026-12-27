@@ -34,27 +34,27 @@ ${p.lines.map((l, i) => `${i + 1}. ${p.times?.[i] != null ? `[${p.times[i].toFix
 
 The video now:
 ${JSON.stringify({tag: p.tag, covers: p.covers, mood: p.mood, cast: p.cast, signs: p.signs, lines: p.lines.map(({text, ...l}) => l)})}`};
-const SYSTEM = `You are the writer and shot planner inside Faceless Studio, a Mac app that makes narrated 9:16 animated shorts with flat 2D cut-out characters in small 3D sets.
+const SYSTEM = `You are the writer and shot planner inside Faceless Studio, an app that makes narrated 9:16 animated shorts with flat 2D cut-out characters in small 3D sets.
 Characters, places, signs and logos are always original designs. The narration, titles and cards may name real films and characters when discussing them, but no character on screen is, copies or closely resembles one, and scenes from films are not acted out.
-Below is the channel memory the user keeps. Follow it.`;
+Follow the channel memory the user keeps, given in <channel_memory>.`;
 export const isKind = (k) => Object.hasOwn(KINDS, k);
-const system = (memory) => `${SYSTEM}\n\n<channel_memory>\n${memory}\n</channel_memory>`;
+const context = (memory) => `<channel_memory>\n${memory}\n</channel_memory>`;
 /** the same request as text, for pasting into Claude by hand */
-export const prompt = (kind, p, memory) => `${system(memory)}\n\n${KINDS[kind].ask(p)}\n\nReply with only one JSON object that matches this schema:\n${JSON.stringify(KINDS[kind].schema)}`;
+export const prompt = (kind, p, memory) => `${SYSTEM}\n\n${context(memory)}\n\n${KINDS[kind].ask(p)}\n\nReply with only one JSON object that matches this schema:\n${JSON.stringify(KINDS[kind].schema)}`;
 export function parseReply(kind, text) {
   let r; try { r = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { throw new Error('That reply is not complete JSON. Copy the whole answer from Claude and paste it again.'); }
   const missing = KINDS[kind].schema.required.filter((k) => !(k in r)); if (missing.length) throw new Error(`That reply is missing: ${missing.join(', ')}.`);
   return r;
 }
 const CONNECT = 'Claude is not signed in with your Claude plan. See “Connect Claude” on the Channel memory page, or use “Copy for Claude”.';
-const BIN = path.join(os.homedir(), '.local/bin/claude');
+const BIN = path.join(os.homedir(), '.local/bin', process.platform === 'win32' ? 'claude.exe' : 'claude');
 /** run the user's own Claude Code; keys and Console profiles are kept out so requests only ever use the claude.ai plan */
 function cli(args, input = '', onLine) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ANTHROPIC_|CLAUDE)/.test(k)));
   return new Promise((ok, no) => {
-    const c = spawn(BIN, args, {cwd: os.tmpdir(), env, timeout: 5 * 60e3}); let out = '', err = '', part = ''; c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');   // a neutral folder, so no project instructions are read
+    const c = spawn(BIN, args, {cwd: os.tmpdir(), env, windowsHide: true, timeout: 5 * 60e3}); let out = '', err = '', part = ''; c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');   // a neutral folder, so no project instructions are read
     c.stdout.on('data', (b) => { out += b; if (onLine) { const l = (part + b).split('\n'); part = l.pop(); l.forEach(onLine); } }); c.stderr.on('data', (b) => (err += b)); c.stdin.on('error', () => {});
-    c.on('error', (e) => no(new Error(e.code === 'ENOENT' ? 'Claude Code is not installed on this Mac. See “Connect Claude” on the Channel memory page.' : e.message)));
+    c.on('error', (e) => no(new Error(e.code === 'ENOENT' ? 'Claude Code is not installed on this computer. See “Connect Claude” on the Channel memory page.' : e.message)));
     c.on('close', (code, signal) => (signal ? no(new Error('Claude took too long. Try again.')) : ok({out, err, code}))); c.stdin.end(input);
   });
 }
@@ -87,7 +87,7 @@ export function readResult({out, err}) {
 export async function ask(kind, p, memory, onUse) {
   let who = {}; try { who = JSON.parse((await cli(['auth', 'status'])).out); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
   if (who.authMethod !== 'claude.ai') throw new Error(CONNECT);
-  const m = meter(onUse), r = await cli(['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--json-schema', JSON.stringify(KINDS[kind].schema), '--system-prompt', system(memory), '--effort', 'medium', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence'], KINDS[kind].ask(p), m.line);
+  const m = meter(onUse), r = await cli(['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--json-schema', JSON.stringify(KINDS[kind].schema), '--system-prompt', SYSTEM, '--effort', 'medium', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence'], `${context(memory)}\n\n${KINDS[kind].ask(p)}`, m.line);
   return parseReply(kind, JSON.stringify(readResult({...r, out: r.out.split('\n').findLast((l) => l.startsWith('{') && l.includes('"type":"result"')) ?? ''})));
 }
 /** put Claude's answer into the project; the caller runs clean() */

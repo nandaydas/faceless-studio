@@ -1,0 +1,44 @@
+# Sets the app up on a clean Windows computer the way the README says and makes a real short video. Run it from the Actions tab.
+name: Check on Windows
+on:
+  workflow_dispatch:
+  push: {branches: [windows]}
+permissions: {contents: read}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: {run: {shell: powershell}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: choco install ffmpeg -y --no-progress | Select-Object -Last 3
+      - run: cd hotel-tv; npm ci
+      - run: |
+          python -m venv "$HOME\.faceless-shorts\venv"; & "$HOME\.faceless-shorts\venv\Scripts\pip" install -q faster-whisper numpy
+          python -m venv "$HOME\tools\chatterbox-venv"; & "$HOME\tools\chatterbox-venv\Scripts\pip" install -q numpy scipy pyloudnorm pillow
+      - run: node studio/test.mjs
+      - name: Start menu shortcut and launcher
+        run: |
+          powershell -ExecutionPolicy Bypass -File studio\install.ps1
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Programs'))\Faceless Studio.lnk")) { throw 'no shortcut' }
+          powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File studio\start.ps1
+          (Invoke-WebRequest http://127.0.0.1:4977 -UseBasicParsing).StatusCode
+      - name: Claude Code is found
+        run: |
+          irm https://claude.ai/install.ps1 | iex
+          ~/.local/bin/claude --version
+          $h = @{Origin = 'http://127.0.0.1:4977'}; $u = 'http://127.0.0.1:4977/api/projects'
+          Invoke-RestMethod $u -Method Post -Headers $h -Body '{"title":"Claude test"}' | Out-Null
+          try { Invoke-RestMethod "$u/claude-test/claude" -Method Post -Headers $h -Body '{"kind":"script"}'; throw 'expected a sign-in message' } catch { $m = "$($_.ErrorDetails.Message)"; if (-not $m) { $m = (New-Object IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() }; $m; if ($m -notmatch 'not signed in') { throw 'wrong message' } }
+      - name: Make a real video
+        run: |
+          Add-Type -AssemblyName System.Speech; $v = New-Object System.Speech.Synthesis.SpeechSynthesizer; $v.SetOutputToWaveFile("$PWD\voice.wav")
+          $v.Speak('The lighthouse went dark at midnight. Nobody had touched the lamp. You see, the tide had moved the cafe.'); $v.Dispose()
+          node studio/smoke.mjs voice.wav
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: video, path: "smoke-test/renders\nsmoke-test/work/*.jpg\nsmoke-test/work/log.txt", retention-days: 3}

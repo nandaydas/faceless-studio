@@ -1,7 +1,7 @@
 """covers.py <project folder> <frame A> <frame B>: two 1080x1920 covers + the 1280x720 YouTube picture, from clean frames and the words in project.json"""
 import json, sys
 from PIL import Image, ImageDraw, ImageFont
-F = '/System/Library/Fonts/Supplemental/Impact.ttf'; R, A, B = sys.argv[1:4]; R = R.rstrip('/'); C = json.load(open(R + '/story/project.json'))['covers']; W, Y = (255, 255, 255), (255, 210, 58)
+F = 'C:/Windows/Fonts/impact.ttf' if sys.platform == 'win32' else '/System/Library/Fonts/Supplemental/Impact.ttf'; R, A, B = sys.argv[1:4]; R = R.rstrip('/'); C = json.load(open(R + '/story/project.json'))['covers']; W, Y = (255, 255, 255), (255, 210, 58)
 def text(d, x, y, t, n, c, w, a='ma'):
     t = t.upper(); f = ImageFont.truetype(F, n)
     while n > 30 and f.getlength(t) > w: n -= 4; f = ImageFont.truetype(F, n)

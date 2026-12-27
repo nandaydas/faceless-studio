@@ -1,5 +1,6 @@
 // Faceless Studio: a local server (127.0.0.1 only) that drives the render engine in ../hotel-tv. Start: node server.mjs
 import http from 'node:http';
+import {pipeline} from 'node:stream';
 import {spawn} from 'node:child_process';
 import {promises as fs, existsSync, createReadStream, statSync} from 'node:fs';
 import path from 'node:path';
@@ -7,27 +8,31 @@ import os from 'node:os';
 import {clean, slugOf, script, blocked, shotKey} from './project.mjs';
 import * as claude from './claude.mjs';
 const PORT = Number(process.env.STUDIO_PORT) || 4977, HERE = import.meta.dirname, ROOT = process.env.STUDIO_ROOT || path.dirname(HERE), ENGINE = path.join(path.dirname(HERE), 'hotel-tv');
-const PY_VOICE = path.join(os.homedir(), '.faceless-shorts/venv/bin/python'), PY = path.join(os.homedir(), 'tools/chatterbox-venv/bin/python'), MEM = path.join(HERE, 'memory.md'), USED = path.join(HERE, 'usage.jsonl');
-process.env.PATH = `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH}`;
+const WIN = process.platform === 'win32', python = (venv) => path.join(os.homedir(), venv, WIN ? 'Scripts/python.exe' : 'bin/python'), PY_VOICE = python('.faceless-shorts/venv'), PY = python('tools/chatterbox-venv'), MEM = path.join(HERE, 'memory.md'), USED = path.join(HERE, 'usage.jsonl');
+if (!WIN) process.env.PATH = `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH}`;
+process.env.PYTHONUTF8 = '1';   // Windows Python would read our files in the local code page
 class Oops extends Error { constructor(m, code = 400) { super(m); this.code = code; } }
 const dir = (slug) => { if (!/^[a-z0-9][a-z0-9-]{0,49}$/.test(slug)) throw new Oops('Unknown project.', 404); return path.join(ROOT, slug); };
 const load = async (slug) => { const f = path.join(dir(slug), 'studio.json'); if (!existsSync(f)) throw new Oops('Unknown project.', 404); return clean(JSON.parse(await fs.readFile(f, 'utf8'))); };
-const write = async (f, s) => { await fs.writeFile(f + '.tmp', s); await fs.rename(f + '.tmp', f); };   // never leaves half a file
+async function move(a, b, tries = 30) { try { await fs.rename(a, b); } catch (e) { if (!tries || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; await new Promise((r) => setTimeout(r, 100)); await move(a, b, tries - 1); } }   // Windows refuses while a virus scan or the player has the file open
+const write = async (f, s) => { await fs.writeFile(f + '.tmp', s); await move(f + '.tmp', f); };   // never leaves half a file
 const save = async (slug, p) => { const c = clean(p); await write(path.join(dir(slug), 'studio.json'), JSON.stringify(c, null, 1)); return c; };
 const ls = (d) => fs.readdir(d).catch(() => []);
+async function link(at, to) { if (existsSync(at)) return; await fs.rm(at, {force: true}); await fs.mkdir(path.dirname(at), {recursive: true}); await fs.symlink(to, at, 'junction'); }   // a junction needs no admin rights on Windows
+await link(path.join(ENGINE, 'public/polyhaven'), path.join(path.dirname(HERE), 'assets/polyhaven')); await link(path.join(path.dirname(HERE), 'node_modules'), path.join(ENGINE, 'node_modules'));
 const json = (f) => fs.readFile(f, 'utf8').then(JSON.parse, () => null);
 async function info(slug) {
   const D = dir(slug), p = await load(slug), renders = await ls(path.join(D, 'renders')), v = await json(path.join(D, 'voice/report.json')), drawn = (await json(path.join(D, 'work/stills.json'))) ?? {}, stamp = (f) => (existsSync(f) ? Math.round(statSync(f).mtimeMs) : 0);
   return {slug, project: p, blocked: blocked(p), voice: (await ls(path.join(D, 'voice'))).some((f) => f.startsWith('take.')) ? {...v, current: v?.text === script(p)} : null, preview: stamp(path.join(D, 'work/preview.mp4')), stills: Object.fromEntries((await ls(path.join(D, 'work'))).filter((f) => /^still-\d+\.jpg$/.test(f)).map((f) => Number(f.match(/\d+/)[0])).filter((i) => p.lines[i]).map((i) => [i, {at: stamp(path.join(D, `work/still-${i}.jpg`)), fresh: drawn[i]?.key === shotKey(p, i), zoom: drawn[i]?.zoom ?? 1}])),
     finals: renders.filter((f) => f.endsWith('.mp4')).sort((a, b) => b.localeCompare(a, 'en', {numeric: true})), covers: renders.filter((f) => f.endsWith('.jpg')).map((f) => [f, stamp(path.join(D, 'renders', f))])};
 }
-// ---- one job at a time: rendering uses the whole Mac ----
+// ---- one job at a time: rendering uses the whole computer ----
 let job = null;
 const view = () => job && {slug: job.slug, kind: job.kind, step: job.step, pct: job.pct, state: job.state, error: job.error, notes: job.notes, id: job.id};
 function run(cmd, args, opt = {}) {
   return new Promise((ok, no) => {
     if (job.stop) return no(new Oops('Stopped.'));
-    const c = spawn(cmd, args, {cwd: ENGINE, detached: true, ...opt, env: {...process.env, ...opt.env}}); let out = ''; job.child = c;
+    const c = spawn(cmd, args, {cwd: ENGINE, detached: !WIN, windowsHide: true, ...opt, env: {...process.env, ...opt.env}}); let out = ''; job.child = c;
     const on = (b) => { const s = b.toString().replace(/\x1b\[[0-9;]*m/g, ''); out = (out + s).slice(-60000); const m = [...s.matchAll(/(?:Rendered|Stitched|Encoded) (\d+)\/(\d+)/g)].at(-1); if (m) job.pct = Math.round((100 * m[1]) / m[2]); };
     c.stdout.on('data', on); c.stderr.on('data', on); c.on('error', no);
     c.on('close', (code) => { fs.appendFile(path.join(dir(job.slug), 'work/log.txt'), `\n$ ${path.basename(cmd)} ${args.join(' ')}\n${out}\n`).catch(() => {}); if (job.stop) return no(new Oops('Stopped.')); code === 0 || opt.okFail ? ok({out, code}) : no(new Oops(out.trim().split('\n').filter((l) => /error|fail|assert/i.test(l)).slice(-3).join('\n') || `${path.basename(cmd)} stopped with code ${code}.`)); });
@@ -42,11 +47,11 @@ async function build(slug, p) {   // voice timing, then the story folder the eng
   await fs.rm(S, {recursive: true, force: true}); await fs.cp(path.join(HERE, 'template'), S, {recursive: true});
   await fs.writeFile(path.join(S, 'script.txt'), text); await fs.writeFile(path.join(S, 'project.json'), JSON.stringify({id: slug, ...p}));
   if ((await json(report))?.text !== text) { step('Listening to the voice'); const {out} = await run(PY_VOICE, [path.join(HERE, 'tools/align.py'), path.join(D, 'voice', take), D]); await write(report, JSON.stringify({...JSON.parse(out.trim().split('\n').at(-1)), text})); }
-  await run('/usr/bin/python3', [path.join(ENGINE, 'src/engine/tools/timeline.py'), path.join(S, 'script.txt'), path.join(D, 'words.json'), path.join(D, 'public/voice.wav'), path.join(S, 'timeline.ts')]);
-  const link = path.join(ENGINE, 'public', slug); if (!existsSync(link)) { await fs.rm(link, {force: true}); await fs.symlink(path.join(D, 'public'), link); } else if ((await fs.realpath(link)) !== (await fs.realpath(path.join(D, 'public')))) throw new Oops(`Another video already uses the name ${slug}.`);
+  await run(PY_VOICE, [path.join(ENGINE, 'src/engine/tools/timeline.py'), path.join(S, 'script.txt'), path.join(D, 'words.json'), path.join(D, 'public/voice.wav'), path.join(S, 'timeline.ts')]);
+  const pub = path.join(ENGINE, 'public', slug); await link(pub, path.join(D, 'public')); if ((await fs.realpath(pub)) !== (await fs.realpath(path.join(D, 'public')))) throw new Oops(`Another video already uses the name ${slug}.`);
   return S;
 }
-const remotion = (S, args) => run(path.join(ENGINE, 'node_modules/.bin/remotion'), args, {env: {VIDEO_DIR: S, REMOTION_LOOK: 'lite'}});
+const remotion = (S, args) => run(process.execPath, [path.join(ENGINE, 'node_modules/@remotion/cli/remotion-cli.js'), ...args], {env: {VIDEO_DIR: S, REMOTION_LOOK: 'lite'}});
 async function frameOf(S, i) { const R = JSON.parse((await fs.readFile(path.join(S, 'timeline.ts'), 'utf8')).match(/SHOT_REAL[^=]*= (\{.*?\});/)[1]), end = Number((await fs.readFile(path.join(S, 'timeline.ts'), 'utf8')).match(/VOICE_END = ([\d.]+)/)[1]), a = R[`s${i + 1}`], b = R[`s${i + 2}`] ?? end - 1; return Math.round((a + (b - a) * 0.6) * 30); }
 const kitText = (p, file) => `# Posting kit: ${p.title}\n\nFile: ${file}\nCovers: cover_1.jpg, cover_2.jpg, youtube_1280x720.jpg\n\n` + [['YouTube title', 'ytTitle'], ['YouTube description', 'ytDescription'], ['YouTube tags', 'ytTags'], ['Instagram / Facebook caption', 'caption'], ['Pinned comment', 'pinned'], ['Instagram poll', 'igPoll'], ['Facebook poll', 'fbPoll'], ['Facts and notes', 'notes']].map(([h, k]) => `## ${h}\n${p.kit[k] || '(not written yet)'}\n`).join('\n');
 async function drawLines(slug, p, D, lines) {   // all pictures in one run: the engine starts only once
@@ -54,19 +59,24 @@ async function drawLines(slug, p, D, lines) {   // all pictures in one run: the 
   step(lines.length > 1 ? `Drawing ${lines.length} pictures` : `Drawing line ${lines[0] + 1}`); await fs.rm(out, {recursive: true, force: true});
   await remotion(S, ['render', 'src/index.ts', 'Board', out, '--sequence', '--image-format=jpeg', '--image-sequence-pattern=[frame].[ext]', `--props=${JSON.stringify({frames: await Promise.all(lines.map((i) => frameOf(S, i)))})}`]);
   const made = (await ls(out)).sort((a, b) => parseInt(a) - parseInt(b)); if (made.length !== lines.length) throw new Oops('Some pictures were not drawn. Try again.');
-  const drawn = (await json(log)) ?? {}; for (const [n, i] of lines.entries()) { await fs.rename(path.join(out, made[n]), path.join(D, `work/still-${i}.jpg`)); drawn[i] = {key: shotKey(p, i), zoom: p.lines[i].zoom}; }
+  const drawn = (await json(log)) ?? {}; for (const [n, i] of lines.entries()) { await move(path.join(out, made[n]), path.join(D, `work/still-${i}.jpg`)); drawn[i] = {key: shotKey(p, i), zoom: p.lines[i].zoom}; }
   await write(log, JSON.stringify(drawn)); await fs.rm(out, {recursive: true, force: true});
+}
+/** -14 LUFS, true peak under -1.5; the picture is copied untouched */
+async function master(from, to) {
+  const lufs = Number((await run('ffmpeg', ['-hide_banner', '-i', from, '-af', 'ebur128', '-f', 'null', '-'])).out.match(/I:\s+(-?[\d.]+) LUFS/g)?.at(-1).match(/-?[\d.]+/)[0]); if (!Number.isFinite(lufs)) throw new Oops('The loudness could not be measured.');
+  await run('ffmpeg', ['-y', '-v', 'error', '-i', from, '-c:v', 'copy', '-af', `volume=${(-14 - lufs).toFixed(1)}dB,aresample=192000,alimiter=limit=0.8:level=0:attack=3:release=60,aresample=48000`, '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', to]);
 }
 const JOBS = {
   async voice(slug, p) { await build(slug, p); },
   still: (slug, p, D, line) => drawLines(slug, p, D, [line]),
   async board(slug, p, D) { const {stills} = await info(slug); await drawLines(slug, p, D, p.lines.map((_, i) => i).filter((i) => !stills[i]?.fresh)); },
-  async preview(slug, p, D) { const S = await build(slug, p); step('Mixing music and effects'); await run(PY, [path.join(HERE, 'tools/bed.py'), D]); step('Rendering the preview'); await remotion(S, ['render', 'src/index.ts', 'Preview', path.join(D, 'work/new.mp4')]); await fs.rename(path.join(D, 'work/new.mp4'), path.join(D, 'work/preview.mp4')); },
+  async preview(slug, p, D) { const S = await build(slug, p); step('Mixing music and effects'); await run(PY, [path.join(HERE, 'tools/bed.py'), D]); step('Rendering the preview'); await remotion(S, ['render', 'src/index.ts', 'Preview', path.join(D, 'work/new.mp4')]); await move(path.join(D, 'work/new.mp4'), path.join(D, 'work/preview.mp4')); },
   async final(slug, p, D) {
     const S = await build(slug, p); step('Mixing music and effects'); await run(PY, [path.join(HERE, 'tools/bed.py'), D]);
-    step('Checking the framing'); const g = await run(path.join(ENGINE, 'node_modules/.bin/tsx'), ['--tsconfig', path.join(S, 'tsconfig.json'), 'src/engine/check/gates.ts'], {okFail: true, env: {VIDEO_DIR: S}}); if (g.code) job.notes.push('The framing check found something: ' + (g.out.match(/^FAIL.*$/gm)?.slice(0, 3).join(' · ') ?? 'see work/log.txt'));
+    step('Checking the framing'); const g = await run(process.execPath, [path.join(ENGINE, 'node_modules/tsx/dist/cli.mjs'), '--tsconfig', path.join(S, 'tsconfig.json'), 'src/engine/check/gates.ts'], {okFail: true, env: {VIDEO_DIR: S}}); if (g.code) job.notes.push('The framing check found something: ' + (g.out.match(/^FAIL.*$/gm)?.slice(0, 3).join(' · ') ?? 'see work/log.txt'));
     step('Rendering the final video'); const raw = path.join(D, 'work/raw.mp4'); await remotion(S, ['render', 'src/index.ts', 'Video', raw]);
-    step('Setting the loudness'); const n = Math.max(0, ...(await ls(path.join(D, 'renders'))).map((f) => Number(f.match(/_v(\d+)\.mp4$/)?.[1] ?? 0))) + 1, name = `${slug}_v${n}.mp4`; await run('/bin/bash', [path.join(HERE, 'tools/master.sh'), raw, path.join(D, 'work', name)]); await fs.rename(path.join(D, 'work', name), path.join(D, 'renders', name));
+    step('Setting the loudness'); const n = Math.max(0, ...(await ls(path.join(D, 'renders'))).map((f) => Number(f.match(/_v(\d+)\.mp4$/)?.[1] ?? 0))) + 1, name = `${slug}_v${n}.mp4`; await master(raw, path.join(D, 'work', name)); await move(path.join(D, 'work', name), path.join(D, 'renders', name));
     step('Making the covers'); const best = p.lines.map((l, i) => [i, (l.who.length ? 2 : 0) + (l.cam === 'close' ? 2 : l.cam === 'medium' ? 1 : 0)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]); best.splice(1, 99, best.slice(1).find((i) => p.lines[i].scene !== p.lines[best[0]].scene) ?? best[1] ?? best[0]);
     const shots = []; for (const i of best) { const o = path.join(D, `work/cover-${shots.length}.png`); await remotion(S, ['still', 'src/index.ts', 'Video', o, `--frame=${await frameOf(S, i)}`, '--props={"exp":"nocap"}']); shots.push(o); }
     await run(PY, [path.join(HERE, 'tools/covers.py'), D, ...shots]); await fs.writeFile(path.join(D, 'renders/posting-kit.md'), kitText(p, name));
@@ -99,13 +109,13 @@ const data = async (req) => { try { return JSON.parse((await body(req, 2e6)).toS
 function file(req, res, f) {
   if (!existsSync(f) || !statSync(f).isFile()) throw new Oops('Not found.', 404);
   const n = statSync(f).size, r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? ''), h = {'content-type': TYPE[f.split('.').at(-1)] ?? 'application/octet-stream', 'cache-control': 'no-cache', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff'};
-  if (!r || (!r[1] && !r[2])) { res.writeHead(200, {...h, 'content-length': n}); return createReadStream(f).pipe(res); }
+  if (!r || (!r[1] && !r[2])) { res.writeHead(200, {...h, 'content-length': n}); return pipeline(createReadStream(f), res, () => {}); }   // pipeline closes the file when the page stops loading it; Windows can't replace an open one
   const a = r[1] ? Number(r[1]) : Math.max(0, n - Number(r[2])), b = r[1] && r[2] ? Math.min(n - 1, Number(r[2])) : n - 1; if (a > b) { res.writeHead(416, {'content-range': `bytes */${n}`}); return res.end(); }
-  res.writeHead(206, {...h, 'content-length': b - a + 1, 'content-range': `bytes ${a}-${b}/${n}`}); createReadStream(f, {start: a, end: b}).pipe(res);
+  res.writeHead(206, {...h, 'content-length': b - a + 1, 'content-range': `bytes ${a}-${b}/${n}`}); pipeline(createReadStream(f, {start: a, end: b}), res, () => {});
 }
 async function api(req, parts, q) {
   const [what, slug, sub] = parts, m = req.method, memory = () => fs.readFile(MEM, 'utf8');
-  if (what === 'job') { if (m === 'DELETE' && job?.state === 'running') { job.stop = true; try { process.kill(-job.child.pid, 'SIGTERM'); } catch {} } return view(); }
+  if (what === 'job') { if (m === 'DELETE' && job?.state === 'running') { job.stop = true; if (job.child) try { WIN ? spawn('taskkill', ['/pid', job.child.pid, '/T', '/F'], {windowsHide: true}).on('error', console.error) : process.kill(-job.child.pid, 'SIGTERM'); } catch {} } return view(); }
   if (what === 'memory') { if (m === 'PUT') await write(MEM, String((await data(req)).text ?? '').slice(0, 60000)); if (m === 'POST') { const note = String((await data(req)).note ?? '').replace(/\s+/g, ' ').trim().slice(0, 500); if (note) await fs.appendFile(MEM, `- ${note}\n`); } return {text: await memory()}; }
   if (what === 'usage') return usage(q.get('slug'));
   if (what !== 'projects') throw new Oops('Not found.', 404);
@@ -117,9 +127,9 @@ async function api(req, parts, q) {
   const p = await load(slug), D = dir(slug);
   if (!sub) { if (m === 'PUT') await save(slug, await data(req)); return info(slug); }
   if (m !== 'POST') throw new Oops('Not found.', 404);
-  if (sub === 'voice') { const ext = q.get('ext'); if (!['mp3', 'wav', 'm4a'].includes(ext)) throw new Oops('Use an mp3, wav or m4a file.'); if (job?.state === 'running' && job.slug === slug) throw new Oops('Wait for the running job first.', 409); const b = await body(req, 1e8); if (b.length < 1000) throw new Oops('That audio file is empty.'); const V = path.join(D, 'voice'); await fs.mkdir(V, {recursive: true}); for (const f of await ls(V)) if (f.startsWith('take.')) await fs.rename(path.join(V, f), path.join(V, `old-${Date.now()}.${f.split('.').at(-1)}`)); await fs.rm(path.join(V, 'report.json'), {force: true}); await fs.writeFile(path.join(V, `take.${ext}`), b); return info(slug); }
+  if (sub === 'voice') { const ext = q.get('ext'); if (!['mp3', 'wav', 'm4a'].includes(ext)) throw new Oops('Use an mp3, wav or m4a file.'); if (job?.state === 'running' && job.slug === slug) throw new Oops('Wait for the running job first.', 409); const b = await body(req, 1e8); if (b.length < 1000) throw new Oops('That audio file is empty.'); const V = path.join(D, 'voice'); await fs.mkdir(V, {recursive: true}); for (const f of await ls(V)) if (f.startsWith('take.')) await move(path.join(V, f), path.join(V, `old-${Date.now()}.${f.split('.').at(-1)}`)); await fs.rm(path.join(V, 'report.json'), {force: true}); await fs.writeFile(path.join(V, `take.${ext}`), b); return info(slug); }
   if (sub === 'image') { const b = await body(req, 2e7), ext = b.subarray(0, 4).toString('hex') === '89504e47' ? 'png' : b.subarray(0, 2).toString('hex') === 'ffd8' ? 'jpg' : b.subarray(8, 12).toString() === 'WEBP' ? 'webp' : ''; if (!ext) throw new Oops('Use a png, jpg or webp picture.'); await fs.mkdir(path.join(D, 'public'), {recursive: true}); const img = `img-${Date.now().toString(36)}.${ext}`; await fs.writeFile(path.join(D, 'public', img), b); return {img}; }
-  if (sub === 'open') { await fs.mkdir(path.join(D, 'renders'), {recursive: true}); spawn('/usr/bin/open', [path.join(D, 'renders')]); return {}; }
+  if (sub === 'open') { await fs.mkdir(path.join(D, 'renders'), {recursive: true}); spawn(WIN ? 'explorer.exe' : '/usr/bin/open', [path.join(D, 'renders')]).on('error', console.error); return {}; }
   const d = await data(req);
   if (sub === 'run') { if (!Object.hasOwn(JOBS, d.kind)) throw new Oops('Unknown job.'); return start(slug, d.kind, d.line); }
   if (sub === 'claude') {
@@ -140,7 +150,7 @@ const server = http.createServer(async (req, res) => {
     const own = [`127.0.0.1:${PORT}`, `localhost:${PORT}`], o = req.headers.origin;   // other websites can't talk to the app
     if (!own.includes(req.headers.host) || (o && !own.includes(o.replace('http://', ''))) || (req.method !== 'GET' && !o)) throw new Oops('Not allowed.', 403);
     const u = new URL(req.url, 'http://x'), parts = u.pathname.split('/').filter(Boolean).map(decodeURIComponent);
-    if (parts.some((x) => x.includes('/') || x.startsWith('.'))) throw new Oops('Not found.', 404);
+    if (parts.some((x) => /[\\/:]/.test(x) || x.startsWith('.'))) throw new Oops('Not found.', 404);
     if (parts[0] === 'api') { const r = await api(req, parts.slice(1), u.searchParams); res.writeHead(200, {'content-type': 'application/json', 'cache-control': 'no-store'}); return res.end(JSON.stringify(r ?? null)); }
     if (parts[0] === 'file' && parts.length === 4 && ['renders', 'work', 'public'].includes(parts[2])) return file(req, res, path.join(dir(parts[1]), parts[2], parts[3]));
     if (parts.length <= 1) return file(req, res, path.join(HERE, 'web', parts[0] ?? 'index.html'));

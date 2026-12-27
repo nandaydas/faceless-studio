@@ -1,10 +1,11 @@
 """Soft music bed + CC0 sound effects chosen per line.  bed.py <project folder>  -> public/bed.wav   (~/tools/chatterbox-venv/bin/python)
 Bed ~20 LU under the voice, low-passed, no reverb, ducked under speech; every cut gets a swish. Same recipe and levels as last-stark/tools/sfx_14.py."""
 import glob, json, re, subprocess, sys
+from pathlib import Path
 import numpy as np, pyloudnorm as pyln
 from scipy import signal
 from scipy.io import wavfile
-SR = 48000; R = sys.argv[1].rstrip('/') + '/'; A = __file__.rsplit('/', 3)[0] + '/assets/sfx_dl/'; KEN = A + 'kenney_impact/Audio/'; OGA = A + 'oga/'
+SR = 48000; R = sys.argv[1].rstrip('/') + '/'; A = str(Path(__file__).resolve().parents[2]) + '/assets/sfx_dl/'; KEN = A + 'kenney_impact/Audio/'; OGA = A + 'oga/'
 P = json.load(open(R + 'story/project.json')); tl = open(R + 'story/timeline.ts').read()
 SHOT = json.loads(re.search(r'SHOT_REAL[^=]*= (\{.*?\});', tl).group(1)); WORDS = json.loads(re.search(r'WORDS_REAL[^=]*= (\[.*?\]);', tl, re.S).group(1))
 rate, voice = wavfile.read(R + 'public/voice.wav'); assert rate == SR and voice.ndim == 1; voice = voice / 32768.0

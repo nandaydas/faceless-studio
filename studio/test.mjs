@@ -25,7 +25,7 @@ try {
   assert.equal((await call('/api/projects', 'POST', '{"title":"Old video"}'))[0], 409);   // never takes over a folder it did not make
   const [st, p] = await call('/api/projects', 'POST', '{"title":"My test"}'); assert.equal(st, 200); assert.equal(p.slug, 'my-test');
   assert.equal((await call('/api/projects/my-test', 'PUT', JSON.stringify({...p.project, lines: [{text: 'One two.'}]})))[1].project.lines[0].text, 'One two.');
-  assert.equal((await call('/api/projects/old-video'))[0], 404); assert.equal((await call('/api/projects/..%2Fx'))[0], 404); assert.equal((await call('/file/my-test/renders/..%2Fstudio.json'))[0], 404); assert.equal((await call('/..%2fserver.mjs'))[0], 404);
+  assert.equal((await call('/api/projects/old-video'))[0], 404); assert.equal((await call('/api/projects/..%2Fx'))[0], 404); assert.equal((await call('/file/my-test/renders/..%2Fstudio.json'))[0], 404); assert.equal((await call('/..%2fserver.mjs'))[0], 404); assert.equal((await call('/x%5C..%5C..%5Cserver.mjs'))[0], 404); assert.equal((await call('/file/my-test/renders/x%5C..%5C..%5Cstudio.json'))[0], 404);   // backslashes are folders on Windows
   await call('/api/projects/my-test/run', 'POST', '{"kind":"preview"}'); await new Promise((r) => setTimeout(r, 200)); assert.match((await call('/api/job'))[1].error, /voice recording/);
   assert.equal((await call('/api/projects/my-test/image', 'POST', 'not a picture'))[0], 400);
   assert.ok(existsSync(path.join(root, 'my-test/studio.json'))); JSON.parse(readFileSync(path.join(root, 'my-test/studio.json'))); console.log('all checks passed');

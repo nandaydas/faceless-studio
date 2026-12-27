@@ -108,11 +108,11 @@ async function memoryPage() {
   return [h('h1', {}, 'Channel memory'), h('p.dim', {}, 'Claude reads this before every script, shot plan and posting kit. It also sees the names of your past videos, so topics do not repeat.'),
     h('form.row', {onsubmit: act(async (e) => { e.preventDefault(); if (!note.value.trim()) return; await api('memory', 'POST', {note: note.value}); say('Claude will remember that.', true); draw(); })}, h('div.grow', {}, note), h('button.main', {}, 'Remember')),
     h('.panel', {}, h('label', {}, 'Everything it knows', h('textarea', {rows: 22, value: t, oninput: (e) => (t = e.target.value)})), h('div', {}, h('button', {onclick: act(async () => { await api('memory', 'PUT', {text: t}); say('Memory saved.', true); })}, 'Save memory'))),
-    h('.panel', {}, h('h2', {}, 'Connect Claude'), h('p', {}, 'The Claude buttons use your own Claude plan through Claude Code on this Mac, and count toward the same limits as your chats. If they stop working, sign in again in Terminal:'), h('p', {}, h('code', {}, '~/.local/bin/claude auth login --claudeai')), h('p.small.dim', {}, '“Copy for Claude” works without any of this. This connection is for you only: do not share the app with it.'))];
+    h('.panel', {}, h('h2', {}, 'Connect Claude'), h('p', {}, 'The Claude buttons use your own Claude plan through Claude Code on this computer, and count toward the same limits as your chats. If they stop working, sign in again in Terminal:'), h('p', {}, h('code', {}, '~/.local/bin/claude auth login --claudeai')), h('p.small.dim', {}, '“Copy for Claude” works without any of this. This connection is for you only: do not share the app with it.'))];
 }
 function home() {
   const o = {title: '', topic: ''}; return [h('h1', {}, 'New video'), h('form.panel', {onsubmit: act(async (e) => { e.preventDefault(); const r = await api('projects', 'POST', o); list = await api('projects'); await open(r.slug); })}, h('label', {}, 'Name', h('input', {required: true, maxLength: 80, autofocus: true, placeholder: 'Why the lighthouse went dark', oninput: (e) => (o.title = e.target.value)})), h('label', {}, 'What is it about? (you can add this later)', h('textarea', {rows: 3, oninput: (e) => (o.topic = e.target.value)})), h('div', {}, h('button.main', {}, 'Create video'))),
-    h('p.dim', {}, 'Script, voice, scenes, render, post. Videos are made and kept on this Mac, in the faceless-shorts folder.')];
+    h('p.dim', {}, 'Script, voice, scenes, render, post. Videos are made and kept on this computer, in the faceless-shorts folder.')];
 }
 let turn = 0;
 async function draw() {

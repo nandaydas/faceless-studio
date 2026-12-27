@@ -1,8 +1,9 @@
-"""ElevenLabs mp3 -> levelled voice.wav + word times on whole frames.  usage: align.py <mp3> <project folder>   (run with ~/.faceless-shorts/venv/bin/python)"""
+"""ElevenLabs mp3 -> levelled voice.wav + word times on whole frames.  usage: align.py <mp3> <project folder>   (run with the ~/.faceless-shorts/venv Python)"""
 import json, re, subprocess, sys
+from pathlib import Path
 import numpy as np
 from faster_whisper import WhisperModel
-sys.path.insert(0, __file__.rsplit('/', 3)[0] + '/hotel-tv/tools'); from words import align
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'hotel-tv/tools')); from words import align
 R = sys.argv[2].rstrip('/') + '/'; TAIL = 1.05   # the picture runs on a beat after the last word
 subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', sys.argv[1], '-af', f'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.03,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,loudnorm=I=-14:TP=-1.5:LRA=11,apad=pad_dur={TAIL}', '-ar', '48000', '-ac', '1', R + 'public/voice.wav'], check=True)
 pcm = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', R + 'public/voice.wav', '-ar', '16000', '-ac', '1', '-f', 'f32le', '-'], capture_output=True, check=True).stdout, np.float32)   # decoded here: this venv's PyAV is too old for faster_whisper

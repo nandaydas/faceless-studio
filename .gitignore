@@ -2,7 +2,8 @@
 /*
 !/.gitignore
 !/README.md
-!/node_modules
+!/.gitattributes
+!/.github/
 !/studio/
 /studio/node_modules/
 /studio/package-lock.json
@@ -19,9 +20,6 @@
 !/hotel-tv/tools/
 /hotel-tv/tools/*
 !/hotel-tv/tools/words.py
-!/hotel-tv/public/
-/hotel-tv/public/*
-!/hotel-tv/public/polyhaven
 !/assets/
 /assets/*
 !/assets/polyhaven/
