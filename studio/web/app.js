@@ -54,6 +54,7 @@ const ai = (kind, label, main) => h('div.row', {}, h(main ? 'button.main' : 'but
 // ---- pages ----
 const newLine = () => ({text: '', scene: 'beach', cam: 'medium', light: 'place', zoom: 1, sfx: 'none', who: P().cast.length ? [{c: 0, act: 'talk', expr: 'neutral'}] : [], card: {type: 'none', a: '', b: '', rows: [], img: ''}});
 const copyScript = (main) => h(main ? 'button.main' : 'button', {onclick: act(async () => { await navigator.clipboard.writeText(P().lines.map((l) => l.text).join('\n')); say('Script copied. Paste it into ElevenLabs.', true); })}, 'Copy for ElevenLabs');
+const addVoice = async (q, f) => { await flush(); cur = await api(at('/voice?' + q), 'POST', f); draw(); if (cur.from) say(`Added the file saved at ${new Date(cur.from.at).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.`, true); if (!cur.blocked) run('voice'); };
 const VIEWS = {
   script() {
     const p = P(), count = h('p.dim'), tally = () => { const n = p.lines.flatMap((l) => l.text.split(/\s+/).filter(Boolean)).length; count.textContent = n ? `${n} words, about ${Math.round(n / 2.7)} seconds` : 'No words yet'; }; tally();
@@ -66,7 +67,8 @@ const VIEWS = {
   voice() {
     const v = cur.voice, script = P().lines.map((l) => l.text).join(' ');
     return [(!v || v.other) && P().lines.length > 0 && h('.panel', {}, h('h2', {}, 'Record it in ElevenLabs'), h('p.dim', {}, 'Copy the script, make the voice in ElevenLabs, then add the file here.'), h('div', {}, copyScript(true))),
-      h('.panel', {}, h('h2', {}, 'Your recording'), drop(v ? 'Drop a new recording here to replace it' : 'Drop the recording here, or click to choose it', 'mp3, wav or m4a', '.mp3,.wav,.m4a', running(), async (f) => { await flush(); cur = await api(at('/voice?ext=' + f.name.split('.').at(-1).toLowerCase()), 'POST', f); draw(); if (!cur.blocked) run('voice'); }),
+      h('.panel', {}, h('h2', {}, 'Your recording'), drop(v ? 'Drop a new recording here to replace it' : 'Drop the recording here, or click to choose it', 'mp3, wav or m4a', '.mp3,.wav,.m4a', running(), (f) => addVoice('ext=' + f.name.split('.').at(-1).toLowerCase(), f)),
+        h('div.row', {}, h('button', {disabled: running(), onclick: act(() => addVoice('newest'))}, 'Use my newest download'), h('span.small.dim', {}, 'Takes the last audio file saved in Downloads.')),
       v?.current && h('div', {}, h('audio', {controls: true, src: url('public', 'voice.wav', v.seconds)}), h('p', {}, `${v.seconds} seconds. The timing follows this recording.`)),
       v?.other && !running() && h('p.note.bad', {}, `This recording is for another script. It says: “${v.heard.split(' ').slice(0, 16).join(' ')}…”`),
       v && !v.current && !v.other && !running() && h('p.note', {}, v.text ? 'The script changed after this recording. Record it again, or match it anyway if you only changed punctuation.' : 'This recording has not been matched to the script yet.'),

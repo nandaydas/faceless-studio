@@ -1,7 +1,7 @@
 // node test.mjs : starts the server on a spare port in an empty folder and checks the parts that guard files. No rendering, no Claude calls.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtempSync, existsSync, readFileSync, mkdirSync} from 'node:fs';
+import {mkdtempSync, existsSync, readFileSync, mkdirSync, writeFileSync, utimesSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {clean, script, slugOf, blocked, shotKey, otherScript, lineOutside} from './project.mjs';
@@ -21,7 +21,8 @@ assert.match(prompt('script', c, 'NOTE-1'), /NOTE-1/);
 assert.ok(otherScript({text: '[s1] one two three four', missing: ['one', 'two']})); assert.ok(!otherScript({text: '[s1] one two three four', missing: ['one']})); assert.ok(!otherScript(null));
 assert.equal(lineOutside([0, 3, 6], 9), 0); assert.equal(lineOutside([0, 3, 9], 9), 3); assert.equal(lineOutside([0, 3, 3], 9), 3);
 const root = mkdtempSync(path.join(tmpdir(), 'studio-')), port = 4990, U = `http://127.0.0.1:${port}`; mkdirSync(path.join(root, 'old-video'));
-const s = spawn(process.execPath, ['server.mjs'], {cwd: import.meta.dirname, env: {...process.env, STUDIO_PORT: port, STUDIO_ROOT: root}, stdio: ['ignore', 'pipe', 'inherit']}); await new Promise((r) => s.stdout.once('data', r));
+const dl = path.join(root, 'Downloads'); mkdirSync(dl); for (const [f, t] of [['old.mp3', 100], ['new.MP3', 200], ['newer.txt', 300]]) { writeFileSync(path.join(dl, f), f.padEnd(2000, '.')); utimesSync(path.join(dl, f), t, t); }
+const s = spawn(process.execPath, ['server.mjs'], {cwd: import.meta.dirname, env: {...process.env, STUDIO_PORT: port, STUDIO_ROOT: root, STUDIO_DOWNLOADS: dl}, stdio: ['ignore', 'pipe', 'inherit']}); await new Promise((r) => s.stdout.once('data', r));
 const call = async (p, method = 'GET', body, headers = {}) => { const r = await fetch(U + p, {method, headers: {origin: U, ...headers}, body}); return [r.status, await r.json().catch(() => null)]; };
 try {
   assert.equal((await call('/api/projects', 'POST', '{"title":"Hi"}', {origin: 'http://evil.example'}))[0], 403);
@@ -31,5 +32,8 @@ try {
   assert.equal((await call('/api/projects/old-video'))[0], 404); assert.equal((await call('/api/projects/..%2Fx'))[0], 404); assert.equal((await call('/file/my-test/renders/..%2Fstudio.json'))[0], 404); assert.equal((await call('/..%2fserver.mjs'))[0], 404); assert.equal((await call('/x%5C..%5C..%5Cserver.mjs'))[0], 404); assert.equal((await call('/file/my-test/renders/x%5C..%5C..%5Cstudio.json'))[0], 404);   // backslashes are folders on Windows
   await call('/api/projects/my-test/run', 'POST', '{"kind":"preview"}'); await new Promise((r) => setTimeout(r, 200)); assert.match((await call('/api/job'))[1].error, /voice recording/);
   assert.equal((await call('/api/projects/my-test/image', 'POST', 'not a picture'))[0], 400);
+  const [vs, vv] = await call('/api/projects/my-test/voice?newest', 'POST'), take = path.join(root, 'my-test/voice/take.mp3'); assert.equal(vs, 200); assert.equal(vv.from.name, 'new.MP3'); assert.match(readFileSync(take, 'utf8'), /^new\.MP3/);
+  writeFileSync(path.join(root, 'my-test/voice/report.json'), '{"text":"[s1] One two.","missing":["One","two."]}'); const [again, why] = await call('/api/projects/my-test/voice?newest', 'POST'); assert.equal(again, 400); assert.match(why.error, /same file/); assert.ok(existsSync(take));
+  assert.equal((await call('/api/projects/my-test/voice?ext=txt', 'POST', 'x'.repeat(2000)))[0], 400);
   assert.ok(existsSync(path.join(root, 'my-test/studio.json'))); JSON.parse(readFileSync(path.join(root, 'my-test/studio.json'))); console.log('all checks passed');
 } finally { s.kill(); }

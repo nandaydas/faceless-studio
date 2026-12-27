@@ -5,7 +5,7 @@ import {spawn} from 'node:child_process';
 import {promises as fs, existsSync, createReadStream, statSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {clean, slugOf, script, blocked, shotKey, otherScript, lineOutside} from './project.mjs';
+import {clean, slugOf, script, blocked, shotKey, otherScript, lineOutside, newestAudio} from './project.mjs';
 import * as claude from './claude.mjs';
 const PORT = Number(process.env.STUDIO_PORT) || 4977, HERE = import.meta.dirname, ROOT = process.env.STUDIO_ROOT || path.dirname(HERE), ENGINE = path.join(path.dirname(HERE), 'hotel-tv');
 const WIN = process.platform === 'win32', python = (venv) => path.join(os.homedir(), venv, WIN ? 'Scripts/python.exe' : 'bin/python'), PY_VOICE = python('.faceless-shorts/venv'), PY = python('tools/chatterbox-venv'), MEM = path.join(HERE, 'memory.md'), USED = path.join(HERE, 'usage.jsonl');
@@ -17,6 +17,7 @@ const load = async (slug) => { const f = path.join(dir(slug), 'studio.json'); if
 async function move(a, b, tries = 30) { try { await fs.rename(a, b); } catch (e) { if (!tries || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; await new Promise((r) => setTimeout(r, 100)); await move(a, b, tries - 1); } }   // Windows refuses while a virus scan or the player has the file open
 const write = async (f, s) => { await fs.writeFile(f + '.tmp', s); await move(f + '.tmp', f); };   // never leaves half a file
 const save = async (slug, p) => { const c = clean(p); await write(path.join(dir(slug), 'studio.json'), JSON.stringify(c, null, 1)); return c; };
+const DOWNLOADS = process.env.STUDIO_DOWNLOADS ?? path.join(os.homedir(), 'Downloads');
 const ls = (d) => fs.readdir(d).catch(() => []);
 async function link(at, to) { if (existsSync(at)) return; await fs.rm(at, {force: true}); await fs.mkdir(path.dirname(at), {recursive: true}); await fs.symlink(to, at, 'junction'); }   // a junction needs no admin rights on Windows
 await link(path.join(ENGINE, 'public/polyhaven'), path.join(path.dirname(HERE), 'assets/polyhaven')); await link(path.join(path.dirname(HERE), 'node_modules'), path.join(ENGINE, 'node_modules'));
@@ -131,7 +132,19 @@ async function api(req, parts, q) {
   const p = await load(slug), D = dir(slug);
   if (!sub) { if (m === 'PUT') await save(slug, await data(req)); return info(slug); }
   if (m !== 'POST') throw new Oops('Not found.', 404);
-  if (sub === 'voice') { const ext = q.get('ext'); if (!['mp3', 'wav', 'm4a'].includes(ext)) throw new Oops('Use an mp3, wav or m4a file.'); if (job?.state === 'running' && job.slug === slug) throw new Oops('Wait for the running job first.', 409); const b = await body(req, 1e8); if (b.length < 1000) throw new Oops('That audio file is empty.'); const V = path.join(D, 'voice'); await fs.mkdir(V, {recursive: true}); for (const f of await ls(V)) if (f.startsWith('take.')) await move(path.join(V, f), path.join(V, `old-${Date.now()}.${f.split('.').at(-1)}`)); await fs.rm(path.join(V, 'report.json'), {force: true}); await fs.writeFile(path.join(V, `take.${ext}`), b); return info(slug); }
+  if (sub === 'voice') {
+    let ext = q.get('ext'), b, from = null;
+    if (job?.state === 'running' && job.slug === slug) throw new Oops('Wait for the running job first.', 409);
+    if (q.has('newest')) {   // ElevenLabs gives every download nearly the same name, so the wrong one is easy to pick by hand
+      from = newestAudio(DOWNLOADS); if (!from) throw new Oops('No mp3, wav or m4a was found in your Downloads folder. If your computer asked about that folder, allow it and try again.');
+      ext = from.name.split('.').at(-1).toLowerCase(); b = await fs.readFile(path.join(DOWNLOADS, from.name));
+    } else b = await body(req, 1e8);
+    if (!['mp3', 'wav', 'm4a'].includes(ext)) throw new Oops('Use an mp3, wav or m4a file.'); if (b.length < 1000) throw new Oops('That audio file is empty.');
+    const V = path.join(D, 'voice'), report = path.join(V, 'report.json'); await fs.mkdir(V, {recursive: true}); const old = (await ls(V)).filter((f) => f.startsWith('take.'));
+    if (old[0] && otherScript(await json(report)) && b.equals(await fs.readFile(path.join(V, old[0])))) throw new Oops('That is the same file as before, and it is for another script. Pick the newer download.');
+    for (const f of old) await move(path.join(V, f), path.join(V, `old-${Date.now()}.${f.split('.').at(-1)}`));
+    await fs.rm(report, {force: true}); await fs.writeFile(path.join(V, `take.${ext}`), b); return {...await info(slug), from};
+  }
   if (sub === 'image') { const b = await body(req, 2e7), ext = b.subarray(0, 4).toString('hex') === '89504e47' ? 'png' : b.subarray(0, 2).toString('hex') === 'ffd8' ? 'jpg' : b.subarray(8, 12).toString() === 'WEBP' ? 'webp' : ''; if (!ext) throw new Oops('Use a png, jpg or webp picture.'); await fs.mkdir(path.join(D, 'public'), {recursive: true}); const img = `img-${Date.now().toString(36)}.${ext}`; await fs.writeFile(path.join(D, 'public', img), b); return {img}; }
   if (sub === 'open') { await fs.mkdir(path.join(D, 'renders'), {recursive: true}); spawn(WIN ? 'explorer.exe' : '/usr/bin/open', [path.join(D, 'renders')]).on('error', console.error); return {}; }
   const d = await data(req);

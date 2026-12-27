@@ -1,5 +1,6 @@
 // What a project may contain. Everything from the page or from Claude goes through clean() before it is saved or rendered.
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync, statSync} from 'node:fs';
+import path from 'node:path';
 export const O = JSON.parse(readFileSync(new URL('./web/options.json', import.meta.url), 'utf8'));
 const keys = (o) => (Array.isArray(o) ? o : Object.keys(o));
 const pick = (v, list) => (keys(list).includes(v) ? v : keys(list)[0]);
@@ -24,6 +25,11 @@ export const shotKey = (p, i) => JSON.stringify([i, p.lines[i], p.lines[i].who.m
 export const script = (p) => p.lines.map((l, i) => `[s${i + 1}] ${l.text}`).join('\n') + '\n';
 /** a voice report where most script words were never heard: the recording belongs to another script */
 export const otherScript = (v) => !!v?.text && v.missing.length > 0.4 * v.text.split(/\s+/).filter((w) => w && w[0] !== '[').length;
+/** the newest voice file in a folder: {name, at}, or null */
+export function newestAudio(folder) {
+  let names; try { names = readdirSync(folder); } catch { return null; }
+  return names.filter((name) => /^[^.].*\.(mp3|wav|m4a)$/i.test(name)).map((name) => ({name, at: statSync(path.join(folder, name)).mtimeMs})).sort((a, b) => b.at - a.at)[0] ?? null;
+}
 /** the first line (from 1) that starts at or after the end of the recording, or before the line above it; 0 = all fit */
 export const lineOutside = (starts, end) => starts.findIndex((t, i) => t >= end || (i > 0 && t <= starts[i - 1])) + 1;
 /** why a project can't be rendered yet ('' = it can) */
