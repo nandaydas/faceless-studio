@@ -13,7 +13,7 @@ export function clean(p) {
     hairCol: col(c.hairCol, '#5a3a2a'), main: col(c.main, '#2f7a8c'), second: col(c.second, '#fbf6ec'), accent: col(c.accent, '#f0b63a'), pants: col(c.pants, '#2c3350')}));
   const lines = arr(p.lines).slice(0, 40).map((l) => ({text: str(l.text, 400).replace(/[[\]\n]/g, ' ').replace(/\s+/g, ' ').trim(), scene: pick(l.scene, O.scene), cam: pick(l.cam, O.cam), light: pick(l.light, O.light), zoom: Math.min(1.4, Math.max(0.8, Number(l.zoom) || 1)), sfx: pick(l.sfx, O.sfx),
     who: arr(l.who).slice(0, 2).map((q) => ({c: Math.trunc(Number(q.c)) || 0, act: pick(q.act, O.act), expr: pick(q.expr, O.expr)})).filter((q) => q.c >= 0 && q.c < cast.length),
-    card: {type: pick(l.card?.type, O.card), a: str(l.card?.a, 40), b: str(l.card?.b, 40), rows: arr(l.card?.rows).slice(0, 3).map((r) => [str(r?.[0], 40), str(r?.[1], 40)]), img: /^img-[a-z0-9]+\.(png|jpg|webp)$/.test(l.card?.img) ? l.card.img : ''}}));
+    card: {type: pick(l.card?.type, O.card), a: str(l.card?.a, 40), b: str(l.card?.b, 40), rows: arr(l.card?.rows).slice(0, 3).map((r) => [str(r?.[0], 40), str(r?.[1], 40)]).filter((r) => r[0] || r[1]), img: /^img-[a-z0-9]+\.(png|jpg|webp)$/.test(l.card?.img) ? l.card.img : ''}}));
   const pair = (v, a, b, n = 40) => [str(v?.[0] ?? a, n), str(v?.[1] ?? b, n)];
   return {title: str(p.title, 100), topic: str(p.topic, 1000), tag: str(p.tag, 20), mood: pick(p.mood, O.mood), lines, cast, facts: arr(p.facts).slice(0, 20).map((x) => str(x, 300)), draft: str(p.draft, 8000),
     signs: {works: pair(p.signs?.works, 'ANVIL', 'WORKS', 14), pod: pair(p.signs?.pod, 'PAPER', 'BOAT CO.', 14)}, covers: [pair(p.covers?.[0], 'WHO', 'DID IT?', 30), pair(p.covers?.[1], 'THE REAL', 'ANSWER', 30)],

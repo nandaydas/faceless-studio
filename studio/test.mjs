@@ -9,6 +9,7 @@ import {parseReply, apply, prompt, readResult, meter} from './claude.mjs';
 assert.equal(slugOf("Why Doom's Café / ../x?"), 'why-dooms-cafe-x');
 const c = clean({title: 'x', lines: [{text: 'Hi [s9]\nthere', scene: 'nope', who: [{c: 7}], card: {type: 'image', img: '../../secret.png'}}], cast: [{main: 'red;}'}]});
 assert.equal(script(c), '[s1] Hi s9 there\n'); assert.equal(c.lines[0].scene, 'beach'); assert.deepEqual(c.lines[0].who, []); assert.equal(c.lines[0].card.img, ''); assert.equal(c.cast[0].main, '#2f7a8c'); assert.match(blocked(c), /picture/);
+assert.deepEqual(clean({lines: [{text: 'a', card: {rows: [['x', 'y'], ['', '']]}}]}).lines[0].card.rows, [['x', 'y']]);   // the page pads empty rows; they must not date a picture
 assert.equal(c.lines[0].light, 'place'); assert.equal(c.lines[0].zoom, 1); assert.equal(clean({lines: [{text: 'a', zoom: 9}]}).lines[0].zoom, 1.4);
 const two = clean({lines: [{text: 'a', who: [{c: 0}]}, {text: 'b'}], cast: [{name: 'Q'}]}), k0 = shotKey(two, 0), k1 = shotKey(two, 1); two.cast[0].hair = 'bun'; assert.notEqual(shotKey(two, 0), k0); assert.equal(shotKey(two, 1), k1);   // a new haircut only dates the pictures that character is in
 assert.throws(() => parseReply('script', 'sorry'), /JSON/); assert.throws(() => parseReply('script', '{"title":"a"}'), /missing/); assert.throws(() => apply('shots', c, {lines: []}), /planned 0/);

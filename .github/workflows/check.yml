@@ -35,8 +35,9 @@ jobs:
         shell: bash
         run: |
           curl -s -H 'Origin: http://127.0.0.1:4977' -d '{"title":"Claude test"}' http://127.0.0.1:4977/api/projects > /dev/null
-          curl -s -H 'Origin: http://127.0.0.1:4977' -d '{"kind":"script"}' http://127.0.0.1:4977/api/projects/claude-test/claude | tee /dev/stderr | grep -q 'not signed in'
+          r=$(curl -s -H 'Origin: http://127.0.0.1:4977' -d '{"kind":"script"}' http://127.0.0.1:4977/api/projects/claude-test/claude); echo "::notice::$r"; [[ $r == *'not signed in'* ]]
       - name: Make a real video
+        if: always()
         run: |
           Add-Type -AssemblyName System.Speech; $v = New-Object System.Speech.Synthesis.SpeechSynthesizer; $v.SetOutputToWaveFile("$PWD\voice.wav")
           $v.Speak('The lighthouse went dark at midnight. Nobody had touched the lamp. You see, the tide had moved the cafe.'); $v.Dispose()
