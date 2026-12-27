@@ -1,4 +1,4 @@
-# Sets the app up on a clean Windows computer the way the README says and makes a real short video. Run it from the Actions tab.
+# Sets the app up on a clean Windows computer the way the README says and makes a short video, without the 3D scene because GitHub's computers have no graphics card. Run it from the Actions tab.
 name: Check on Windows
 on:
   workflow_dispatch:
@@ -36,8 +36,9 @@ jobs:
         run: |
           curl -s -H 'Origin: http://127.0.0.1:4977' -d '{"title":"Claude test"}' http://127.0.0.1:4977/api/projects > /dev/null
           r=$(curl -s -H 'Origin: http://127.0.0.1:4977' -d '{"kind":"script"}' http://127.0.0.1:4977/api/projects/claude-test/claude); echo "::notice::$r"; [[ $r == *'not signed in'* ]]
-      - name: Make a real video
+      - name: Make a video without the 3D scene (this computer has no graphics card)
         if: always()
+        env: {REMOTION_FLAT: 1}
         run: |
           Add-Type -AssemblyName System.Speech; $v = New-Object System.Speech.Synthesis.SpeechSynthesizer; $v.SetOutputToWaveFile("$PWD\voice.wav")
           $v.Speak('The lighthouse went dark at midnight. Nobody had touched the lamp. You see, the tide had moved the cafe.'); $v.Dispose()

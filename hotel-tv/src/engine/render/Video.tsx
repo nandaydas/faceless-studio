@@ -187,12 +187,12 @@ export const Video: React.FC = () => {
   const [h] = useState(() => delayRender('fonts'));
   useEffect(() => { fontsReady.then(() => { setReady(true); continueRender(h); }); }, [h]);
   if (!ready) return null;
-  const dz = dissolveAt(f), voice = (getInputProps() as any).voice !== false;
+  const dz = dissolveAt(f), sound = !(getInputProps() as any).frames, voice = sound && (getInputProps() as any).voice !== false;   // single pictures need no sound, and the bed may not be mixed yet
   // 05 v7 dissolve: the outgoing shot's last frame underneath, the new shot fades in over it (captions stay on top at full strength).
   // Audio lives here, at a fixed place in the tree, so the two-layer frames never remount it.
   return (<AbsoluteFill style={{backgroundColor: '#000'}}>
     {voice && AUDIO.voice && <Audio src={staticFile(AUDIO.voice)} />}
-    {AUDIO.bed && <Audio src={staticFile(AUDIO.bed)} />}
+    {sound && AUDIO.bed && <Audio src={staticFile(AUDIO.bed)} />}
     {dz && <Inner key="out" f={warp((dz.cf - 1) / 30) * 30} rt={(dz.cf - 1) / 30} width={width} height={height} bare />}
     <Inner key="cur" f={warp(f / 30) * 30} rt={f / 30} width={width} height={height} fade={dz ? dz.a : 1} />
   </AbsoluteFill>);
@@ -204,6 +204,7 @@ const CUTS = DZ ? TAKES.slice(1).filter((t: any) => !HARD.includes(t.name)).map(
 const dissolveAt = (f: number) => { for (const cf of CUTS) { const d = f - cf; if (d >= 0 && d < DZ) { const u = (d + 1) / (DZ + 1); return {cf, a: u * u * (3 - 2 * u)}; } } return null; };
 /** ThreeCanvas only advances on a frame change; redraw when the set data swaps (async assets loaded mid-frame) */
 const Redraw: React.FC<{dep: unknown; f: number}> = ({dep, f}) => { const {advance} = useThree(), lf = React.useRef(f); useEffect(() => { if (lf.current !== f) { lf.current = f; return; } advance(performance.now()); }, [dep, advance]); return null; };   // same frame + new data only
+// REMOTION_FLAT=1 leaves the 3D scene out, only to test the rest on a computer without a graphics card (GitHub's)
 const Inner: React.FC<{f: number; rt: number; width: number; height: number; bare?: boolean; fade?: number}> = ({f, rt, width, height, bare, fade = 1}) => {
   const d = useSetData(), st = stage(f), cc = camAt(rt), cam = cc.p, k = moodAt(f), fl = flashAt(rt), vel = velocities(f, st);
   const tod = todAt(f), FG = LOOK_FOG[tod];   // LOOK
@@ -214,7 +215,7 @@ const Inner: React.FC<{f: number; rt: number; width: number; height: number; bar
   return (
     <AbsoluteFill style={{backgroundColor: fade < 1 ? 'transparent' : '#000'}}>
       <div style={{position: 'absolute', inset: 0, opacity: fade, filter: cc.blur > 0.5 ? `blur(${cc.blur}px)` : undefined, transform: cc.blur > 0.5 ? `scale(${1 + cc.blur * 0.004})` : undefined}}>
-      <ThreeCanvas width={width} height={height} shadows="percentage" gl={{antialias: false}} camera={{fov: 38, near: 0.05, far: 450}}>
+      {!process.env.REMOTION_FLAT && <ThreeCanvas width={width} height={height} shadows="percentage" gl={{antialias: false}} camera={{fov: 38, near: 0.05, far: 450}}>
         <color attach="background" args={[bg]} />
         {!X('nofog') && <fog attach="fog" args={[fogC, FG.near, FG.far]} />}
         <Rig c={cc} />
@@ -225,7 +226,7 @@ const Inner: React.FC<{f: number; rt: number; width: number; height: number; bar
         <FX f={f} people={st.people} carts={st.carts} cam={cam} />
         <Post k={k} focus={cc.focus} cInf={cc.cInf} tod={tod} anchor={cc.anchor} />
         <Redraw dep={d} f={f} />
-      </ThreeCanvas>
+      </ThreeCanvas>}
       </div>
       {fl > 0 && !bare && <AbsoluteFill style={{backgroundColor: '#fff', opacity: fl}} />}
       {Hud && !bare && <Hud f={rt * 30} width={width} height={height} />}

@@ -22,5 +22,9 @@ export function clean(p) {
 /** everything that changes how line i looks: a drawn picture is up to date while this stays the same */
 export const shotKey = (p, i) => JSON.stringify([i, p.lines[i], p.lines[i].who.map((q) => p.cast[q.c]), p.signs, i ? '' : p.tag]);
 export const script = (p) => p.lines.map((l, i) => `[s${i + 1}] ${l.text}`).join('\n') + '\n';
+/** a voice report where most script words were never heard: the recording belongs to another script */
+export const otherScript = (v) => !!v?.text && v.missing.length > 0.4 * v.text.split(/\s+/).filter((w) => w && w[0] !== '[').length;
+/** the first line (from 1) that starts at or after the end of the recording, or before the line above it; 0 = all fit */
+export const lineOutside = (starts, end) => starts.findIndex((t, i) => t >= end || (i > 0 && t <= starts[i - 1])) + 1;
 /** why a project can't be rendered yet ('' = it can) */
 export const blocked = (p) => !p.lines.length ? 'Write the script first.' : p.lines.some((l) => !/[a-z0-9]/i.test(l.text)) ? `Line ${p.lines.findIndex((l) => !/[a-z0-9]/i.test(l.text)) + 1} has no words.` : p.lines.some((l) => l.card.type === 'image' && !l.card.img) ? `Line ${p.lines.findIndex((l) => l.card.type === 'image' && !l.card.img) + 1} has a picture card but no picture.` : '';

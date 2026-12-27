@@ -5,7 +5,7 @@ import {spawn} from 'node:child_process';
 import {promises as fs, existsSync, createReadStream, statSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {clean, slugOf, script, blocked, shotKey} from './project.mjs';
+import {clean, slugOf, script, blocked, shotKey, otherScript, lineOutside} from './project.mjs';
 import * as claude from './claude.mjs';
 const PORT = Number(process.env.STUDIO_PORT) || 4977, HERE = import.meta.dirname, ROOT = process.env.STUDIO_ROOT || path.dirname(HERE), ENGINE = path.join(path.dirname(HERE), 'hotel-tv');
 const WIN = process.platform === 'win32', python = (venv) => path.join(os.homedir(), venv, WIN ? 'Scripts/python.exe' : 'bin/python'), PY_VOICE = python('.faceless-shorts/venv'), PY = python('tools/chatterbox-venv'), MEM = path.join(HERE, 'memory.md'), USED = path.join(HERE, 'usage.jsonl');
@@ -23,7 +23,7 @@ await link(path.join(ENGINE, 'public/polyhaven'), path.join(path.dirname(HERE), 
 const json = (f) => fs.readFile(f, 'utf8').then(JSON.parse, () => null);
 async function info(slug) {
   const D = dir(slug), p = await load(slug), renders = await ls(path.join(D, 'renders')), v = await json(path.join(D, 'voice/report.json')), drawn = (await json(path.join(D, 'work/stills.json'))) ?? {}, stamp = (f) => (existsSync(f) ? Math.round(statSync(f).mtimeMs) : 0);
-  return {slug, project: p, blocked: blocked(p), voice: (await ls(path.join(D, 'voice'))).some((f) => f.startsWith('take.')) ? {...v, current: v?.text === script(p)} : null, preview: stamp(path.join(D, 'work/preview.mp4')), stills: Object.fromEntries((await ls(path.join(D, 'work'))).filter((f) => /^still-\d+\.jpg$/.test(f)).map((f) => Number(f.match(/\d+/)[0])).filter((i) => p.lines[i]).map((i) => [i, {at: stamp(path.join(D, `work/still-${i}.jpg`)), fresh: drawn[i]?.key === shotKey(p, i), zoom: drawn[i]?.zoom ?? 1}])),
+  return {slug, project: p, blocked: blocked(p), voice: (await ls(path.join(D, 'voice'))).some((f) => f.startsWith('take.')) ? {...v, current: v?.text === script(p) && !otherScript(v), other: otherScript(v)} : null, preview: stamp(path.join(D, 'work/preview.mp4')), stills: Object.fromEntries((await ls(path.join(D, 'work'))).filter((f) => /^still-\d+\.jpg$/.test(f)).map((f) => Number(f.match(/\d+/)[0])).filter((i) => p.lines[i]).map((i) => [i, {at: stamp(path.join(D, `work/still-${i}.jpg`)), fresh: drawn[i]?.key === shotKey(p, i), zoom: drawn[i]?.zoom ?? 1}])),
     finals: renders.filter((f) => f.endsWith('.mp4')).sort((a, b) => b.localeCompare(a, 'en', {numeric: true})), covers: renders.filter((f) => f.endsWith('.jpg')).map((f) => [f, stamp(path.join(D, 'renders', f))])};
 }
 // ---- one job at a time: rendering uses the whole computer ----
@@ -47,7 +47,10 @@ async function build(slug, p) {   // voice timing, then the story folder the eng
   await fs.rm(S, {recursive: true, force: true}); await fs.cp(path.join(HERE, 'template'), S, {recursive: true});
   await fs.writeFile(path.join(S, 'script.txt'), text); await fs.writeFile(path.join(S, 'project.json'), JSON.stringify({id: slug, ...p}));
   if ((await json(report))?.text !== text) { step('Listening to the voice'); const {out} = await run(PY_VOICE, [path.join(HERE, 'tools/align.py'), path.join(D, 'voice', take), D]); await write(report, JSON.stringify({...JSON.parse(out.trim().split('\n').at(-1)), text})); }
+  if (otherScript(await json(report))) throw new Oops('This recording says something else than the script. It looks like the voice of another video. Add the right recording on the Voice page.');
   await run(PY_VOICE, [path.join(ENGINE, 'src/engine/tools/timeline.py'), path.join(S, 'script.txt'), path.join(D, 'words.json'), path.join(D, 'public/voice.wav'), path.join(S, 'timeline.ts')]);
+  const tl = await fs.readFile(path.join(S, 'timeline.ts'), 'utf8'), out = lineOutside(Object.values(JSON.parse(tl.match(/SHOT_REAL[^=]*= (\{.*?\});/)[1])), Number(tl.match(/VOICE_END = ([\d.]+)/)[1]) - 1);   // the last second is silence
+  if (out) throw new Oops(`Line ${out} is not in the recording, or it was read in another order. Record the whole script again, or change the line.`);
   const pub = path.join(ENGINE, 'public', slug); await link(pub, path.join(D, 'public')); if ((await fs.realpath(pub)) !== (await fs.realpath(path.join(D, 'public')))) throw new Oops(`Another video already uses the name ${slug}.`);
   return S;
 }

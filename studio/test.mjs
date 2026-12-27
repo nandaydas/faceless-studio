@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {mkdtempSync, existsSync, readFileSync, mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {clean, script, slugOf, blocked, shotKey} from './project.mjs';
+import {clean, script, slugOf, blocked, shotKey, otherScript, lineOutside} from './project.mjs';
 import {parseReply, apply, prompt, readResult, meter} from './claude.mjs';
 assert.equal(slugOf("Why Doom's Café / ../x?"), 'why-dooms-cafe-x');
 const c = clean({title: 'x', lines: [{text: 'Hi [s9]\nthere', scene: 'nope', who: [{c: 7}], card: {type: 'image', img: '../../secret.png'}}], cast: [{main: 'red;}'}]});
@@ -18,6 +18,8 @@ const ch = apply('change', c, {tag: '', covers: [], mood: 'calm', cast: [], sign
 const m = meter(), ev = (o) => m.line(JSON.stringify(o)); ev({event: {type: 'message_start', message: {usage: {input_tokens: 2, cache_creation_input_tokens: 98}}}}); ev({event: {type: 'content_block_delta', delta: {partial_json: 'x'.repeat(40)}}}); assert.deepEqual([m.u.in, m.u.out, m.u.exact], [100, 20, false]);
 ev({event: {type: 'message_delta', usage: {output_tokens: 14}}}); assert.deepEqual([m.u.out, m.u.exact], [14, true]); ev({type: 'rate_limit_event', rate_limit_info: {unifiedWindows: {five_hour: {utilization: 0.5, resetsAt: 9}}}}); assert.deepEqual(m.u.limits, {session: {used: 0.5, resets: 9000}, week: null}); m.line('not json');
 assert.match(prompt('script', c, 'NOTE-1'), /NOTE-1/);
+assert.ok(otherScript({text: '[s1] one two three four', missing: ['one', 'two']})); assert.ok(!otherScript({text: '[s1] one two three four', missing: ['one']})); assert.ok(!otherScript(null));
+assert.equal(lineOutside([0, 3, 6], 9), 0); assert.equal(lineOutside([0, 3, 9], 9), 3); assert.equal(lineOutside([0, 3, 3], 9), 3);
 const root = mkdtempSync(path.join(tmpdir(), 'studio-')), port = 4990, U = `http://127.0.0.1:${port}`; mkdirSync(path.join(root, 'old-video'));
 const s = spawn(process.execPath, ['server.mjs'], {cwd: import.meta.dirname, env: {...process.env, STUDIO_PORT: port, STUDIO_ROOT: root}, stdio: ['ignore', 'pipe', 'inherit']}); await new Promise((r) => s.stdout.once('data', r));
 const call = async (p, method = 'GET', body, headers = {}) => { const r = await fetch(U + p, {method, headers: {origin: U, ...headers}, body}); return [r.status, await r.json().catch(() => null)]; };

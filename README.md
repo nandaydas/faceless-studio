@@ -11,10 +11,10 @@ An app for making animated shorts on Mac and Windows: script, voice, scenes, sto
 
 Each video gets its own folder next to these. Videos, recordings and renders are **not** in this repository: `.gitignore` ignores everything that isn't listed in it.
 
-Each computer needs [Claude Code](https://claude.com/claude-code) installed with its own installer (not npm) and signed in with your own Claude plan (`~/.local/bin/claude auth login --claudeai`) for the Claude buttons.
+Each computer needs a graphics card (the built-in one in most computers is enough; virtual machines usually have none) and [Claude Code](https://claude.com/claude-code) installed with its own installer (not npm) and signed in with your own Claude plan (`~/.local/bin/claude auth login --claudeai`) for the Claude buttons.
 
 ## Set up on Windows
-Tested on 64-bit Windows with an Intel or AMD processor. In PowerShell:
+For 64-bit Windows with an Intel or AMD processor. Setup, voice matching and video making are tested on a clean Windows computer, but not yet the 3D drawing, because that computer has no graphics card. In PowerShell:
 
 ```powershell
 winget install Git.Git OpenJS.NodeJS.LTS Python.Python.3.12 Gyan.FFmpeg
@@ -53,7 +53,7 @@ The first voice check downloads a small speech model.
 node studio/test.mjs
 ```
 
-`node studio/smoke.mjs voice.wav` makes a real short video. The **Check on Windows** action on GitHub does all of this on a clean Windows computer.
+`node studio/smoke.mjs voice.wav` makes a real short video. The **Check on Windows** action on GitHub does the setup and makes a video on a clean Windows computer, without the 3D scene.
 
 ## Credits
 All CC0: models and textures from [Poly Haven](https://polyhaven.com), sounds from [Kenney](https://kenney.nl) and [OpenGameArt](https://opengameart.org).
