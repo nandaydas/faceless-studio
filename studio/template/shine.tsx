@@ -1,6 +1,6 @@
 // bastion: real-world shine. Mirror = blurred live floor reflection, Env = the room mirrored in metal and lacquer,
 // Flare = lens glare on a lamp (hidden when something stands in front), Glass = moving sheen on a pane.
-import React, {useEffect, useMemo} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo} from 'react';
 import {useThree} from '@react-three/fiber';
 import * as THREE from 'three';
 import {now} from './light';
@@ -33,7 +33,7 @@ export const Env: React.FC<{a: string; b: string; c: string; k?: number}> = ({a,
     add('#0c0912', 1, [0, 0, 0], [14, 9, 14]); add(c, 7, [0, 1.4, -6], [6, 3.2, 0.1]); for (const z of [-3, 1, 5]) { add(a, 9, [-6.4, 1, z], [0.1, 3, 0.5]); add(b, 9, [6.4, 1, z], [0.1, 3, 0.5]); } for (const x of [-2.4, 2.4]) add('#fff1dc', 8, [x, 4.2, 1], [1.1, 0.1, 5]); add('#ffe2c0', 4, [0, 2, 6.4], [2, 1.4, 0.1]);
     const g = new THREE.PMREMGenerator(gl), t = g.fromScene(sc, 0.015).texture; g.dispose(); m.set(key, t); return t; }, [gl, key]);
   scene.environment = tex; scene.environmentIntensity = k * now.env;
-  useEffect(() => () => { scene.environment = null; }, [scene, key]);
+  useLayoutEffect(() => { scene.environment = tex; return () => { scene.environment = null; }; }, [scene, tex]);   // layout effect: the old place clears before the new one sets, or the first frames after a cut go dark
   return null;
 };
 
