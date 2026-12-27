@@ -133,6 +133,7 @@ function head() {   // steps and the way forward, kept right while you type
   const ok = doneOf(cur), keys = Object.keys(STEPS), next = keys[keys.indexOf(tab) + 1]; if (!$('.steps')) return;
   if ($('#stale')) $('#stale').textContent = cur.stills[sel] && !cur.stills[sel].fresh ? 'Changed, draw again' : '';
   $('.steps').replaceChildren(...keys.map((k) => h('button', {'aria-current': k === tab ? 'step' : null, onclick: () => go(k)}, STEPS[k], ok[k] && h('span.ok', {title: 'Done'}, '✓'))), h('span.gap'), next ? h(ok[tab] ? 'button.main.next' : 'button.next', {onclick: () => go(next)}, `Next: ${STEPS[next].toLowerCase()}`) : '');
+  const now = $('.steps [aria-current]'); $('.steps').scrollLeft = now.offsetLeft - $('.steps').offsetLeft - 60;
 }
 let turn = 0, drawn = '';
 async function draw() {
