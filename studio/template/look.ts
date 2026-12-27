@@ -2,11 +2,13 @@
 import type {Tod} from '../../hotel-tv/src/engine/look/look';
 import {SHOT_REAL as R} from './timeline';
 import {stage} from './stage';
-import {P, key} from './project';
+import {P, key, placeNo, ownAt, lineOf, type Line} from './project';
+import {shotAt} from './clock14';
 import {now, setLight} from './light';
 import {CRASH, HANG, SPACE, VAULT, SEA, BEACH} from './places';
 const LIGHT = {beach: 'golden', sea: 'day', hall: 'indoor', workshop: 'golden', space: 'indoor', crash: 'day'} as const;
-export const TOD: [number, Tod][] = P.lines.map((l, i) => [R[key(i)], LIGHT[l.scene]]);
+const todOf = (l: Line): Tod => { const p = P.places[placeNo(l.scene)]; return p ? (p.sky === 'night' ? 'indoor' : p.kind === 'outdoors' && p.sky === 'overcast' ? 'day' : 'golden') : LIGHT[l.scene as keyof typeof LIGHT]; };
+export const TOD: [number, Tod][] = P.lines.map((l, i) => [R[key(i)], todOf(l)]);
 export const INTERIOR = {shots: [] as string[], centre: [0, 0] as [number, number], pool: [0, 0, 0] as [number, number, number], lamp: [0, 3, 0] as [number, number, number], lampPt: [0, 2, 0] as [number, number, number], cool: [0, 3, 0] as [number, number, number], warm: [0, 2, 0] as [number, number, number]};
 export const MOOD = (_f: number) => 0;
 export const LAMPS: [number, number, number][] = [];
@@ -41,7 +43,9 @@ const ROOM = {
   beach: {key: c(BEACH, -3, 5, 5), keyC: [0.7, 0.6, 0.44], amb: [0.54, 0.52, 0.54], back: c(BEACH, 3.4, 3.4, -4), backC: [1.5, 1.2, 0.6]},
 };
 /** the green blast lights the cut-outs, Doom's shadow takes the light away */
+const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const ownRoom = (f: number) => { const i = placeNo(lineOf(shotAt(f).name).scene), p = P.places[i], o = ownAt(i), k = p.sky === 'night' ? 0.86 : 1, L = rgb(p.lamp); return {key: c(o, -2.8, 4.4, 4.4), keyC: [0.68 * k, 0.6 * k, 0.5 * k], amb: [0.5 * k, 0.48 * k, 0.54], back: c(o, 2.8, 3, -3), backC: L.map((v) => 0.3 + 0.9 * v)}; };
 export const CHAR_LIGHT = (f: number, _cam: {z: number}) => {
-  const st = stage(f), r = ROOM[st.where], m = setLight(f), k = 0.5 * st.fx.flash, d = 1 - 0.72 * st.crash.shadow;
+  const st = stage(f), r = st.where === 'own' ? ownRoom(f) : ROOM[st.where], m = setLight(f), k = 0.5 * st.fx.flash, d = 1 - 0.72 * st.crash.shadow;
   return {...r, amb: r.amb.map((v, i) => v * d * m.face[i]) as [number, number, number], keyC: r.keyC.map((v, i) => (v + k * [0.4, 1, 0.6][i]) * d * m.side[i]) as [number, number, number], backC: r.backC.map((v, i) => (v + 1.2 * k) * d * m.back[i] + 0.9 * st.crash.shadow * [0.1, 1, 0.45][i]) as [number, number, number]};
 };

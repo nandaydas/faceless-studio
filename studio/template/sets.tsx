@@ -12,6 +12,9 @@ import {Env, Flare, Glass, Mirror} from './shine';
 import {crashSky, spaceSky, earthTex, cabin, seaSky, beachSky, blueprint, stripes, sign} from './art';
 import {indSign, solSign, HangX, CrashX, SpaceX, SeaX, ShipX, Wash, BeachX, VaultX, towelMat} from './extra';
 import {SHIPS, shipAt, type Stage} from './stage';
+import {Own, useOwn} from './own';
+import {lineOf, placeNo} from './project';
+import {shotAt} from './clock14';
 
 const rubble = (n: number, x0: number, x1: number, z0: number, z1: number, seed: number, smax = 0.3) => { const r = rnd(seed), o: Geo[] = []; for (let i = 0; i < n; i++) { const s = 0.05 + smax * Math.pow(r(), 2); o.push(at(new THREE.DodecahedronGeometry(s, 0), [x0 + (x1 - x0) * r(), s * 0.4, z0 + (z1 - z0) * r()], [r() * 6, r() * 6, r() * 6], [1.2, 0.8, 1])); } return merge(o); };
 /** crooked rock needle */
@@ -161,6 +164,6 @@ const Beach: React.FC<RP> = ({k, ph, f}) => { const {m, beach: g, palm} = k, t =
     <Key p={[3.2, 6, 4.6]} to={[0, 0.6, -0.8]} i={96} c="#fff0cc" /><Point p={[-3.4, 3, 2.4]} i={22} c="#8ad8ff" d={9} />
   </group>; };
 
-export const useSets = () => { const ph = usePH(); return useMemo(() => ({ph}), [ph]); };
+export const useSets = () => { const ph = usePH(), own = useOwn(); return useMemo(() => ({ph, own}), [ph, own]); };
 const SETS = {crash: Crash, hang: Hang, space: Space, vault: Vault, sea: Sea, beach: Beach};
-export const World: React.FC<{d: ReturnType<typeof useSets>; st: Stage; f: number}> = ({d: {ph}, st, f}) => { const k = useMemo(() => ph && (K ??= build(ph)), [ph]); if (!k || !ph) return null; const S = SETS[st.where]; for (const sky of [crashSky(), spaceSky(), seaSky(), beachSky()]) (sky as THREE.MeshBasicMaterial).color.set(now.sky).multiplyScalar(now.skyK ?? 1); return <S k={k} ph={ph} st={st} f={f} />; };
+export const World: React.FC<{d: ReturnType<typeof useSets>; st: Stage; f: number}> = ({d: {ph, own}, st, f}) => { const mine = st.where === 'own', k = useMemo(() => (ph && !mine ? (K ??= build(ph)) : null), [ph, mine]); if (mine) return own && <Own kit={own} i={placeNo(lineOf(shotAt(f).name).scene)} f={f} />; if (!k || !ph) return null; const S = SETS[st.where as keyof typeof SETS]; for (const sky of [crashSky(), spaceSky(), seaSky(), beachSky()]) (sky as THREE.MeshBasicMaterial).color.set(now.sky).multiplyScalar(now.skyK ?? 1); return <S k={k} ph={ph} st={st} f={f} />; };

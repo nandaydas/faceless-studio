@@ -2,6 +2,7 @@
 import {readFileSync, readdirSync, statSync} from 'node:fs';
 import path from 'node:path';
 export const O = JSON.parse(readFileSync(new URL('./web/options.json', import.meta.url), 'utf8'));
+export const ITEMS = JSON.parse(readFileSync(new URL('./template/items.json', import.meta.url), 'utf8'));   // furniture: [name, height in metres, where it goes]
 const keys = (o) => (Array.isArray(o) ? o : Object.keys(o));
 const pick = (v, list) => (keys(list).includes(v) ? v : keys(list)[0]);
 const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').slice(0, max);
@@ -9,19 +10,29 @@ const col = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
 const arr = (v) => (Array.isArray(v) ? v : []);
 export const slugOf = (t) => String(t).normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['"]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
 export const KIT = ['ytTitle', 'ytDescription', 'ytTags', 'caption', 'pinned', 'igPoll', 'fbPoll', 'notes'];
+const num = (v, lo, hi, d) => { const n = v === null || v === '' ? NaN : Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+/** which spots suit a piece of furniture */
+const fits = (what, spot) => { const k = ITEMS[what][2]; return (k === 'ceiling') === (spot === 'ceiling'); };
+function place(q, i) {
+  const used = new Set(), kind = pick(q?.kind, O.kind), items = arr(q?.items).filter((x) => Object.hasOwn(ITEMS, x?.what) && O.spot.includes(x.spot) && fits(x.what, x.spot) && !(kind === 'outdoors' && x.spot === 'ceiling') && !used.has(x.spot) && used.add(x.spot)).map(({what, spot}) => ({what, spot}));
+  const parts = arr(q?.object?.parts).slice(0, 24).map((t) => ({shape: pick(t?.shape, O.shape), ...Object.fromEntries(['x', 'y', 'z'].map((k) => [k, num(t?.[k], -5, 5, 0)])), ...Object.fromEntries(['w', 'h', 'd'].map((k) => [k, num(t?.[k], 0.01, 5, 0.2)])), ...Object.fromEntries(['rx', 'ry', 'rz'].map((k) => [k, num(t?.[k], -360, 360, 0)])), col: col(t?.col, '#b08040'), look: pick(t?.look, O.finish), copies: Math.round(num(t?.copies, 1, 16, 1))}));
+  return {name: str(q?.name, 40) || `Place ${i + 1}`, kind, wall: pick(q?.wall, O.surface), wallCol: col(q?.wallCol, '#b89a7a'), floor: pick(q?.floor, O.surface), floorCol: col(q?.floorCol, '#8a6a4a'), trim: col(q?.trim, '#6a3a24'), back: pick(q?.back, O.back), sky: pick(q?.sky, O.sky), far: pick(q?.far, O.far), lamp: col(q?.lamp, '#ffd8a0'), items,
+    object: parts.length ? {name: str(q.object.name, 40) || 'Main object', height: num(q.object.height, 0.4, 2.8, 1.2), focus: Math.round(num(q.object.focus, 0, parts.length - 1, 0)), stand: q.object.stand !== false, parts} : null};
+}
 export function clean(p) {
+  const places = arr(p.places).slice(0, 8).map(place), scenes = [...Object.keys(O.scene), ...O.own.slice(0, places.length)];
   const cast = arr(p.cast).slice(0, 4).map((c, i) => ({name: str(c.name, 40) || `Character ${i + 1}`, hair: pick(c.hair, O.hair), fit: pick(c.fit, O.fit), hat: pick(c.hat, O.hat), specs: pick(c.specs, O.specs), beard: pick(c.beard, O.beard), stache: pick(c.stache, O.stache),
     hairCol: col(c.hairCol, '#5a3a2a'), main: col(c.main, '#2f7a8c'), second: col(c.second, '#fbf6ec'), accent: col(c.accent, '#f0b63a'), pants: col(c.pants, '#2c3350')}));
-  const lines = arr(p.lines).slice(0, 40).map((l) => ({text: str(l.text, 400).replace(/[[\]\n]/g, ' ').replace(/\s+/g, ' ').trim(), scene: pick(l.scene, O.scene), cam: pick(l.cam, O.cam), light: pick(l.light, O.light), zoom: Math.min(1.4, Math.max(0.8, Number(l.zoom) || 1)), sfx: pick(l.sfx, O.sfx),
-    who: arr(l.who).slice(0, 2).map((q) => ({c: Math.trunc(Number(q.c)) || 0, act: pick(q.act, O.act), expr: pick(q.expr, O.expr)})).filter((q) => q.c >= 0 && q.c < cast.length),
+  const lines = arr(p.lines).slice(0, 40).map((l) => ({text: str(l.text, 400).replace(/[[\]\n]/g, ' ').replace(/\s+/g, ' ').trim(), scene: pick(l.scene, scenes), cam: pick(l.cam, O.cam), then: Object.hasOwn(O.cam, l.then) ? l.then : 'none', light: pick(l.light, O.light), zoom: Math.min(1.4, Math.max(0.8, Number(l.zoom) || 1)), sfx: pick(l.sfx, O.sfx),
+    who: arr(l.who).slice(0, 3).map((q) => ({c: Math.trunc(Number(q.c)) || 0, act: pick(q.act, O.act), expr: pick(q.expr, O.expr)})).filter((q) => q.c >= 0 && q.c < cast.length),
     card: {type: pick(l.card?.type, O.card), a: str(l.card?.a, 40), b: str(l.card?.b, 40), rows: arr(l.card?.rows).slice(0, 3).map((r) => [str(r?.[0], 40), str(r?.[1], 40)]).filter((r) => r[0] || r[1]), img: /^img-[a-z0-9]+\.(png|jpg|webp)$/.test(l.card?.img) ? l.card.img : ''}}));
   const pair = (v, a, b, n = 40) => [str(v?.[0] ?? a, n), str(v?.[1] ?? b, n)];
-  return {title: str(p.title, 100), topic: str(p.topic, 1000), tag: str(p.tag, 20), mood: pick(p.mood, O.mood), lines, cast, facts: arr(p.facts).slice(0, 20).map((x) => str(x, 300)), draft: str(p.draft, 8000),
+  return {title: str(p.title, 100), topic: str(p.topic, 1000), tag: str(p.tag, 20), mood: pick(p.mood, O.mood), lines, cast, places, facts: arr(p.facts).slice(0, 20).map((x) => str(x, 300)), draft: str(p.draft, 8000),
     signs: {works: pair(p.signs?.works, 'ANVIL', 'WORKS', 14), pod: pair(p.signs?.pod, 'PAPER', 'BOAT CO.', 14)}, covers: [pair(p.covers?.[0], 'WHO', 'DID IT?', 30), pair(p.covers?.[1], 'THE REAL', 'ANSWER', 30)],
     kit: Object.fromEntries(KIT.map((k) => [k, str(p.kit?.[k], 5000)]))};
 }
 /** everything that changes how line i looks: a drawn picture is up to date while this stays the same */
-export const shotKey = (p, i) => JSON.stringify([i, p.lines[i], p.lines[i].who.map((q) => p.cast[q.c]), p.signs, i ? '' : p.tag]);
+export const shotKey = (p, i) => JSON.stringify([i, p.lines[i], p.lines[i].who.map((q) => p.cast[q.c]), p.places?.[O.own.indexOf(p.lines[i].scene)] ?? p.signs, i ? '' : p.tag], (k, v) => (k === 'then' && v === 'none' ? undefined : v));   // pictures drawn before second views existed stay up to date
 export const script = (p) => p.lines.map((l, i) => `[s${i + 1}] ${l.text}`).join('\n') + '\n';
 /** a voice report where most script words were never heard: the recording belongs to another script */
 export const otherScript = (v) => !!v?.text && v.missing.length > 0.4 * v.text.split(/\s+/).filter((w) => w && w[0] !== '[').length;

@@ -1,5 +1,5 @@
 // Solids for the checkers. [x0, x1, y0, y1, z0, z1, name]
-import {P, key} from './project';
+import {P, key, ownAt} from './project';
 import {CRASH, HANG, VAULT, BEACH, POD, PLINTH, VPOD} from './places';
 type Box = [number, number, number, number, number, number, string];
 const room = (x: number, w: number, z0: number, z1: number, n: string): Box[] => [[x - w - 0.3, x + w + 0.3, 0, 5, z0 - 0.4, z0, n + ' back wall'], [x - w - 0.4, x - w, 0, 5, z0, z1, n + ' left wall'], [x + w, x + w + 0.4, 0, 5, z0, z1, n + ' right wall']];
@@ -7,6 +7,7 @@ export const SOLIDS: Box[] = [
   [POD[0] - 0.8, POD[0] + 0.8, 0, 2.0, POD[2] - 0.8, POD[2] + 0.7, 'crashed pod'], [CRASH[0] - 14, CRASH[0] + 14, 0, 9, -14.4, -14, 'sky'],
   ...room(HANG[0], 4.4, -3.4, 5, 'workshop'), [HANG[0] - 3.0, HANG[0] - 1.4, 0, 0.95, -2.7, -1.9, 'bench'],
   ...room(VAULT[0], 5.0, -4.2, 6, 'vault'), [PLINTH[0] - 0.24, PLINTH[0] + 0.24, 0, 1.0, PLINTH[2] - 0.24, PLINTH[2] + 0.24, 'empty stand'], [VPOD[0] - 0.7, VPOD[0] + 0.7, 0, 2.0, VPOD[2] - 0.7, VPOD[2] + 0.7, 'escape pod'],
+  ...P.places.flatMap((p, i) => (p.kind === 'indoors' ? room(ownAt(i)[0], 3.3, -3.2, 5, p.name) : [])),
   [BEACH[0] + 0.5, BEACH[0] + 2.6, 0, 0.7, -1.7, -0.7, 'lifeboat'],
 ];
 export const LOGIC_SOLIDS: Box[] = SOLIDS.filter((x) => /crashed pod|bench|escape pod|lifeboat/.test(x[6]));

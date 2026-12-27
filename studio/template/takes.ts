@@ -3,17 +3,23 @@ import {K, type Take, type Kick, type Whip, type Flash, type Props} from '../../
 import type {V3} from '../../hotel-tv/src/engine/core/clock';
 import {SHOT_REAL as R} from './timeline';
 import {HANG, SPACE, VAULT, SEA, BEACH} from './places';
-import {P, key, type Scene, type Line} from './project';
-import {spotOf} from './stage';
-const WIDE: Record<Scene, [V3, V3]> = {beach: [[BEACH[0] + 0.45, 1.05, -0.8], [1.45, 1.2, 0.5]], sea: [[SEA[0] + 0.2, 1.5, -2.4], [2.0, 1.6, 0.8]], hall: [[VAULT[0], 1.9, -3.0], [1.6, 1.7, 0.6]], workshop: [[HANG[0] - 0.2, 1.95, -1.6], [1.15, 1.6, 0.6]], space: [[SPACE[0], 2.3, 0], [1.9, 2.2, 0.5]], crash: [[-0.1, 1.2, -0.9], [1.8, 1.25, 0.5]]};
-const frame = (l: Line): [V3, V3] => {
-  const n = l.scene === 'space' ? 0 : Math.min(2, l.who.length); if (l.cam === 'wide' || !n) return l.cam === 'wide' || l.scene !== 'space' ? WIDE[l.scene] : [[SPACE[0], 2.1, 0], [1.3, 1.5, 0.4]];
+import {P, key, placeNo, ownAt, OBJ, showsObject, type Scene, type Line, type Cam} from './project';
+import {objOf, objAt} from './obj';
+import {spotOf, cutAt} from './stage';
+const WIDE: Partial<Record<Scene, [V3, V3]>> = {beach: [[BEACH[0] + 0.45, 1.05, -0.8], [1.45, 1.2, 0.5]], sea: [[SEA[0] + 0.2, 1.5, -2.4], [2.0, 1.6, 0.8]], hall: [[VAULT[0], 1.9, -3.0], [1.6, 1.7, 0.6]], workshop: [[HANG[0] - 0.2, 1.95, -1.6], [1.15, 1.6, 0.6]], space: [[SPACE[0], 2.3, 0], [1.9, 2.2, 0.5]], crash: [[-0.1, 1.2, -0.9], [1.8, 1.25, 0.5]]};
+const wideOf = (s: Scene): [V3, V3] => WIDE[s] ?? [[ownAt(placeNo(s))[0], 1.45, -1.5], [1.5, 1.5, 0.6]];
+const frame = (l: Line, cam: Cam): [V3, V3] => {
+  if (showsObject(l, cam)) { const i = placeNo(l.scene), o = objOf(i)!; if (cam === 'detail') { const [c, r] = o.focus; return [objAt(i, c), [r * 1.1, r * 1.1, r * 0.4]]; } return [objAt(i, [o.x, o.base + o.h * 0.5, OBJ.z]), [Math.max(0.55, o.w * 0.46), Math.max(0.5, o.h * 0.56), 0.4]]; }
+  const n = l.scene === 'space' ? 0 : Math.min(3, l.who.length); if (cam === 'wide' || cam === 'object' || cam === 'detail' || !n) return (cam !== 'medium' && cam !== 'close') || l.scene !== 'space' ? wideOf(l.scene) : [[SPACE[0], 2.1, 0], [1.3, 1.5, 0.4]];
   const a = spotOf(l.scene, 0), b = n > 1 && l.scene !== 'sea' ? spotOf(l.scene, 1) : a, y = l.scene === 'sea' ? 0.55 : a[1];
-  return l.cam === 'close' ? [[a[0], y + 1.32, a[2]], [0.5, 0.55, 0.2]] : [[(a[0] + b[0]) / 2, y + 1.0, a[2]], [0.55 + Math.abs(a[0] - b[0]) / 2, 1.0, 0.2]];
+  if (placeNo(l.scene) >= 0 && n === 1 && cam === 'medium') return [[a[0] + 0.36, 1.0, a[2]], [0.82, 1.0, 0.2]];   // leaves room for the main object beside one person
+  return cam === 'close' ? [[a[0], y + 1.32, a[2]], [0.5, 0.55, 0.2]] : [[(a[0] + b[0]) / 2, y + 1.0, a[2]], [0.55 + Math.abs(a[0] - b[0]) / 2, 1.0, 0.2]];
 };
+/** the views of a line in order: [name, camera, start]; a second view is a real cut inside the line */
+const VIEWS: [string, Line, Cam, number, number][] = P.lines.flatMap((l, i) => { const c = cutAt(i), one: [string, Line, Cam, number, number] = [key(i), l, l.cam, R[key(i)], i]; return c === Infinity ? [one] : [one, [key(i) + 'b', l, l.then as Cam, c, i]]; });
 /** zoom 1.2 frames 1.2x tighter */
-export const PROPS: Props = Object.fromEntries(P.lines.map((l, i) => { const [c, r] = frame(l), z = l.zoom || 1; return [key(i), [c, [r[0] / z, r[1] / z, r[2] / z] as V3]]; }));
-export const TAKES: Take[] = P.lines.map((l, i) => ({name: key(i), why: l.text.slice(0, 60), keys: [K(R[key(i)], 'prop:' + key(i), 'MCU', i % 2 ? 7 : -8, l.scene === 'sea' && l.cam === 'wide' ? 9 : i % 3 === 2 ? -2 : 3, l.cam === 'close' ? 40 : l.cam === 'medium' ? 43 : 50, {push: 1.07})]}));
+export const PROPS: Props = Object.fromEntries(VIEWS.map(([k, l, cam]) => { const [c, r] = frame(l, cam), z = l.zoom || 1; return [k, [c, [r[0] / z, r[1] / z, r[2] / z] as V3]]; }));
+export const TAKES: Take[] = VIEWS.map(([k, l, cam, at, i], n) => ({name: k, why: l.text.slice(0, 60), keys: [K(at, 'prop:' + k, 'MCU', cam === 'detail' ? (n % 2 ? 24 : -24) : n % 2 ? 7 : -8, l.scene === 'sea' && cam === 'wide' ? 9 : cam === 'object' ? 7 : cam === 'detail' ? (PROPS[k][0][1] < 0.9 ? 14 : -3) : n % 3 === 2 ? -2 : 3, cam === 'close' || showsObject(l, cam) ? 40 : cam === 'medium' ? 43 : 50, {push: cam === 'object' ? 1.12 : 1.07, arc: showsObject(l, cam) ? (n % 2 ? -14 : 14) : 0})]}));
 export const KICKS: Kick[] = P.lines.flatMap((l, i) => (l.sfx === 'boom' || l.sfx === 'impact' ? [{t: R[key(i)] + 0.05, a: 1.1, z: 0.03}] : []));
 export const WHIPS: Whip[] = [];
 export const FLASHES: Flash[] = [];

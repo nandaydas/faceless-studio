@@ -18,7 +18,7 @@ export type PH = {
   mod: Record<ModN, THREE.Object3D>;
 };
 
-const avgOf = (img: CanvasImageSource) => {
+export const avgOf = (img: CanvasImageSource) => {
   const c = document.createElement('canvas'); c.width = c.height = 16;
   const g = c.getContext('2d')!; g.drawImage(img, 0, 0, 16, 16);
   const d = g.getImageData(0, 0, 16, 16).data;
@@ -28,7 +28,7 @@ const avgOf = (img: CanvasImageSource) => {
 };
 
 const PROP_L = 0.34;
-const convertScene = (root: THREE.Object3D, boost = PROP_L, maxBoost = 3.2) => {
+export const convertScene = (root: THREE.Object3D, boost = PROP_L, maxBoost = 3.2) => {
   root.traverse((o) => {
     const me = o as THREE.Mesh;
     if (!me.isMesh) return;
@@ -56,7 +56,7 @@ const convertScene = (root: THREE.Object3D, boost = PROP_L, maxBoost = 3.2) => {
   });
 };
 
-const groundCenter = (scene: THREE.Object3D): THREE.Object3D => {
+export const groundCenter = (scene: THREE.Object3D): THREE.Object3D => {
   const g = new THREE.Group();
   scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(scene);

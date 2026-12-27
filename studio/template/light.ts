@@ -1,6 +1,6 @@
 // Light moods: one choice per line in the app changes the lamps, the sky, the people and the colour grade of any place.
 import * as THREE from 'three';
-import {lineOf, type Line} from './project';
+import {P, lineOf, placeNo, type Line} from './project';
 import {shotAt} from './clock14';
 type C3 = [number, number, number];
 /** key = main lamp [strength, colour, how much of it], pt = small lamps, env = reflections, fill = soft light, sky = backdrop tint (skyK brightens it), glow = haze and flares; face / side / back = the people */
@@ -14,7 +14,10 @@ const MOODS: Record<Line['light'], Mood> = {
   storm: {key: [0.8, '#b4c4d8', 0.85], pt: 0.7, env: 0.55, fill: 1.2, skyFill: '#8898b0', sky: '#98a2b4', glow: 0.25, face: [0.88, 0.93, 1.02], side: [0.72, 0.84, 1], back: [0.6, 0.75, 1], sat: 0.62, tint: [-0.006, 0.01]},
   eerie: {key: [0.72, '#8cffa8', 0.75], pt: 0.8, env: 0.6, fill: 0.7, skyFill: '#408868', sky: '#70b090', glow: 0.5, face: [0.66, 0.88, 0.74], side: [0.6, 1.1, 0.72], back: [0.4, 1.5, 0.8], sat: 0.85, tint: [-0.02, -0.012]},
 };
-export const lightAt = (f: number): Mood => MOODS[lineOf(shotAt(f).name).light] ?? PLACE;
+export const lightAt = (f: number): Mood => {
+  const l = lineOf(shotAt(f).name), m = MOODS[l.light] ?? PLACE; if (P.places[placeNo(l.scene)]?.sky !== l.light) return m;
+  return {...m, key: [(1 + m.key[0]) / 2, m.key[1], m.key[2] * 0.6], sky: '#ffffff', skyK: 1, face: m.face.map((v) => (1 + v) / 2) as C3};   // the sky is painted for this hour already
+};
 /** the mood of the frame being drawn; look.ts sets it before the set renders */
 export let now: Mood = PLACE;
 export const setLight = (f: number) => (now = lightAt(f));
