@@ -5,7 +5,7 @@ import {mkdtempSync, existsSync, readFileSync, mkdirSync, writeFileSync, utimesS
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {clean, script, slugOf, blocked, shotKey, otherScript, lineOutside} from './project.mjs';
-import {parseReply, apply, prompt, readResult, meter} from './claude.mjs';
+import {parseReply, apply, prompt, readResult, meter, reuse} from './claude.mjs';
 assert.equal(slugOf("Why Doom's Café / ../x?"), 'why-dooms-cafe-x');
 const c = clean({title: 'x', lines: [{text: 'Hi [s9]\nthere', scene: 'nope', who: [{c: 7}], card: {type: 'image', img: '../../secret.png'}}], cast: [{main: 'red;}'}]});
 assert.equal(script(c), '[s1] Hi s9 there\n'); assert.equal(c.lines[0].scene, 'beach'); assert.deepEqual(c.lines[0].who, []); assert.equal(c.lines[0].card.img, ''); assert.equal(c.cast[0].main, '#2f7a8c'); assert.match(blocked(c), /picture/);
@@ -23,6 +23,7 @@ assert.equal(lineOutside([0, 3, 6], 9), 0); assert.equal(lineOutside([0, 3, 9], 
 const pl = clean({lines: [{text: 'a', scene: 'p1', cam: 'object'}, {text: 'b', scene: 'p2'}], places: [{name: 'Court', kind: 'indoors', wall: '../x', items: [{what: 'chinese_stool', spot: 'left'}, {what: 'chinese_armchair', spot: 'left'}, {what: 'nope', spot: 'right'}, {what: 'wall_clock', spot: 'right'}], object: {name: 'Jar', height: 99, parts: [{shape: 'vase', w: 1, h: -4, copies: 500, col: 'x'}]}}]});
 assert.equal(pl.lines[0].scene, 'p1'); assert.equal(pl.lines[1].scene, 'beach'); assert.equal(pl.places[0].wall, 'clay_plaster'); assert.deepEqual(pl.places[0].items, [{what: 'chinese_stool', spot: 'left'}]); assert.equal(pl.places[0].object.height, 2.8); assert.equal(pl.places[0].object.parts[0].copies, 16); assert.equal(pl.places[0].object.parts[0].h, 0.01); assert.deepEqual(clean(pl), pl);
 assert.doesNotMatch(prompt('shots', pl, ''), /helmets|hangar|smoking pod/); assert.notEqual(shotKey(pl, 0), shotKey({...pl, places: [{...pl.places[0], trim: '#ffffff'}]}, 0));
+const twice = reuse([{object: {name: 'Jar', sameAs: 0, height: 2, focus: 0, parts: [{shape: 'vase'}]}}, {object: {name: '', sameAs: 1, height: 1, parts: []}}, {object: {name: 'Gone', sameAs: 9, height: 1, parts: []}}]); assert.deepEqual(twice[1].object.parts, [{shape: 'vase'}]); assert.equal(twice[1].object.height, 1); assert.equal(twice[2].object.parts.length, 0);
 const root = mkdtempSync(path.join(tmpdir(), 'studio-')), port = 4990, U = `http://127.0.0.1:${port}`; mkdirSync(path.join(root, 'old-video'));
 const dl = path.join(root, 'Downloads'); mkdirSync(dl); for (const [f, t] of [['old.mp3', 100], ['new.MP3', 200], ['newer.txt', 300]]) { writeFileSync(path.join(dl, f), f.padEnd(2000, '.')); utimesSync(path.join(dl, f), t, t); }
 const s = spawn(process.execPath, ['server.mjs'], {cwd: import.meta.dirname, env: {...process.env, STUDIO_PORT: port, STUDIO_ROOT: root, STUDIO_DOWNLOADS: dl}, stdio: ['ignore', 'pipe', 'inherit']}); await new Promise((r) => s.stdout.once('data', r));

@@ -16,5 +16,5 @@
 "sky": ["day", "overcast", "sunset", "night"],
 "far": ["none", "hills", "mountains", "trees", "sea", "village", "city", "old city"],
 "spot": ["back left", "back right", "left", "right", "ceiling"],
-"shape": ["box", "ball", "cylinder", "cone", "dome", "vase", "ring", "dragon", "frog"],
-"finish": ["matt", "shiny", "metal", "glow", "glass"]}
+"shape": ["box", "ball", "cylinder", "cone", "dome", "vase", "ring", "dragon", "frog", "rock", "flame"],
+"finish": ["matt", "shiny", "metal", "engraved", "wood", "stone", "cloth", "glow", "glass"]}
