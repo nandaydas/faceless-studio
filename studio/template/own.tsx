@@ -13,6 +13,7 @@ import {Env, Flare, Glass, Mirror} from './shine';
 import {P, ownAt, OBJ, type Place, type Part} from './project';
 import {objOf, boxUV, type Layer} from './obj';
 import {skinned, type Skin} from './skins';
+import {moveAt} from './alive';
 import ITEMS from './items.json';
 
 type Tx = {map: THREE.Texture; nor: THREE.Texture; avg: THREE.Color};
@@ -45,12 +46,14 @@ const shade = (c: string, k: number) => '#' + new THREE.Color(c).multiplyScalar(
 /** no paint is brighter than this, or lamps burn it out */
 const dim = (c: string, max = 0.42) => { const q = new THREE.Color(c), y = 0.2126 * q.r + 0.7152 * q.g + 0.0722 * q.b; return y > max ? '#' + q.multiplyScalar(max / y).getHexString() : c; };
 const SKIN: Partial<Record<Part['look'], Skin>> = {matt: 'paint', shiny: 'lacquer', metal: 'metal', engraved: 'engraved', wood: 'wood', stone: 'stone', cloth: 'cloth'};
+/** glass is seen by its edges: clear in the middle, bright where it turns away */
+const rimmed = <T extends THREE.Material>(m: T) => { m.onBeforeCompile = (h) => { h.fragmentShader = h.fragmentShader.replace('#include <opaque_fragment>', 'float rim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0); outgoingLight = mix(outgoingLight, vec3(0.93, 0.98, 1.0), rim * 0.7); diffuseColor.a = mix(diffuseColor.a, 0.95, rim);\n#include <opaque_fragment>'); }; return m; };
 const finish = (q: Part, layer: Layer) => {
   if (layer === 'ivory') return skinned('#c9b48a', 'lacquer', {clearcoat: 0.4}); if (layer === 'eye') return std({color: '#c8901c', roughness: 0.08, clearcoat: 1, emissive: '#5a3204'}); if (layer === 'dark') return std({color: '#2a0a0c', roughness: 0.35, clearcoat: 0.6});
   if (q.shape === 'flame') return new THREE.MeshBasicMaterial({color: layer === 'core' ? '#ffe9a0' : q.col, transparent: true, opacity: layer === 'core' ? 0.95 : 0.62, depthWrite: false, toneMapped: false});
   const c = q.look === 'glow' ? q.col : dim(q.col), metal = q.look === 'metal' || q.look === 'engraved';
   if (q.shape === 'dragon' || q.shape === 'frog') return skinned(c, q.shape === 'dragon' ? 'scales' : 'warts', metal ? {metalness: 0.78} : q.look === 'shiny' ? {clearcoat: 0.7} : {});
-  return q.look === 'glow' ? lit(c) : q.look === 'glass' ? std({color: shade(c, 0.4), roughness: 0.05, clearcoat: 0.5, envMapIntensity: 0.5, transparent: true, opacity: 0.2, depthWrite: false}) : skinned(c, SKIN[q.look]!, metal ? {emissive: shade(c, 0.06)} : {}); };
+  return q.look === 'glow' ? lit(c) : q.look === 'glass' ? rimmed(std({color: shade(c, 0.75), roughness: 0.05, clearcoat: 0.5, envMapIntensity: 0.5, transparent: true, opacity: 0.3, depthWrite: false})) : skinned(c, SKIN[q.look]!, metal ? {emissive: shade(c, 0.06)} : {}); };
 // ---- rooms and open spots
 const SPOT: Record<string, [V3, number]> = {'back left': [[-1.45, 0, -2.45], 0.25], 'back right': [[1.45, 0, -2.45], -0.25], left: [[-1.85, 0, -1.1], 0.7], right: [[1.85, 0, -1.1], -0.7], ceiling: [[0, 3.3, -1.9], 0]};
 const BOOK = ['#8c3b32', '#2f5d62', '#c79a4b', '#5a4a78', '#3f6b45', '#a8602f'];
@@ -83,7 +86,7 @@ const Item: React.FC<{kit: Kit; what: string; spot: string; b: ReturnType<typeof
 export const Own: React.FC<{kit: Kit; i: number; f: number}> = ({kit, i, f}) => {
   const p = P.places[i]; let b = BUILT.get(i); if (!b) BUILT.set(i, b = build(p, kit, i)); const {m, inside, obj} = b, t = f / 30, day = p.sky === 'day' || p.sky === 'overcast', K = {day: '#fff0d8', overcast: '#e4ecf4', sunset: '#ffc890', night: '#c4d0ff'}[p.sky];
   (b.sky as THREE.MeshBasicMaterial).color.set(now.sky).multiplyScalar(now.skyK ?? 1);
-  const hung = p.items.some((q) => q.spot === 'ceiling');
+  const mv = moveAt(f), loose = p.object?.loose ?? p.object?.focus, hung = p.items.some((q) => q.spot === 'ceiling');
   return <group position={ownAt(i)}><Env a={p.lamp} b={day ? '#a8d4ff' : '#7a8cff'} c="#fff0dc" k={0.6} />
     {inside ? <><Box m={m.floor} p={[0, -0.1, 0.8]} s={[8, 0.2, 9]} cast={false} /><Mirror p={[0, 0.006, 0.4]} s={[6.4, 6.6]} k={0.28} blur={0.016} /><Box m={m.wall} p={[0, 1.7, -3.3]} s={[7, 3.6, 0.2]} />{[-1, 1].map((s) => <Box key={s} m={m.side} p={[s * 3.4, 1.7, 0.8]} s={[0.2, 3.6, 9]} />)}<Box m={m.ceil} p={[0, 3.55, 0]} s={[7, 0.1, 7]} cast={false} /></>
       : <><Box m={m.floor} p={[0, -0.1, -5]} s={[34, 0.2, 24]} cast={false} /><Me g={plane} m={b.sky} p={[0, 5.4, -16]} s={[40, 20, 1]} cast={false} /></>}
@@ -91,7 +94,7 @@ export const Own: React.FC<{kit: Kit; i: number; f: number}> = ({kit, i, f}) => 
     {inside && p.back === 'window' && <><Me g={plane} m={b.sky} p={[0, 1.95, -3.18]} s={[1.5, 1.7, 1]} cast={false} /><Glass p={[0, 1.95, -3.1]} s={[1.46, 1.66]} /><Glow p={[0, 1.95, -2.9]} s={[3.4, 3.4]} c={K} o={p.sky === 'night' ? 0.12 : 0.3} /></>}
     {b.folds && [-1.45, 1.45].map((x) => <Me key={x} g={b!.folds!} m={m.cloth} p={[x, 1.72, -3.0]} s={[1.05, 1, 1]} />)}
     {p.items.map((q, n) => <Item key={n} kit={kit} what={q.what} spot={q.spot} b={b!} />)}
-    {obj && <group position={[obj.x, 0, OBJ.z]}>{obj.base > 0 && <><Me g={BUV} m={m.stand} s={[Math.max(0.34, obj.w * 0.42), obj.base, Math.max(0.34, obj.w * 0.42)]} /></>}<group position={[obj.p[0], obj.base + obj.p[1], obj.p[2]]} scale={obj.k}>{obj.geos.map(({g, turns}, n) => turns.map((a) => <Me key={n + ' ' + a} g={g} m={b!.looks[n]} r={[0, a, 0]} />))}</group><Point p={[-0.9, obj.base + obj.h * 0.8 + 0.3, 1.5]} i={5} c="#fff0d8" d={3.6} />{b.fire && <Point p={[0, obj.base + obj.h * 0.6, 1.1]} i={9 + Math.sin(t * 7)} c={b.fire} d={5} />}</group>}
+    {obj && <group position={[obj.x, 0, OBJ.z]}>{obj.base > 0 && <><Me g={BUV} m={m.stand} s={[Math.max(0.34, obj.w * 0.42), obj.base, Math.max(0.34, obj.w * 0.42)]} /></>}<group position={[mv.x, obj.base + mv.y, 0]} rotation={[0, mv.ry, mv.rz]}><group position={obj.p} scale={obj.k}>{obj.geos.map(({g, part, turns}, n) => turns.map((a) => <Me key={n + ' ' + a} g={g} m={b!.looks[n]} r={[0, a, 0]} p={part === loose && a === 0 ? (obj.drop.map((d, j) => d * (j === 2 ? Math.sqrt(mv.fell) : mv.fell)) as V3) : undefined} />))}</group></group><Point p={[-0.9, obj.base + obj.h * 0.8 + 0.3, 1.5]} i={5} c="#fff0d8" d={3.6} />{b.fire && <Point p={[0, obj.base + obj.h * 0.6, 1.1]} i={9 + Math.sin(t * 7)} c={b.fire} d={5} />}</group>}
     {inside && !hung && [-1.3, 1.3].map((x) => <React.Fragment key={x}><Box m={m.dark} p={[x, 3.15, -1.5]} s={[0.025, 0.7, 0.025]} /><Me g={SHADE} m={m.brass} p={[x, 2.84, -1.5]} /><Me g={ball} m={m.lamp} p={[x, 2.74, -1.5]} s={0.1} cast={false} /><Flare p={[x, 2.74, -1.35]} s={1.2} c={p.lamp} o={0.45} /><Point p={[x, 2.6, -1.3]} i={8} c={p.lamp} d={6} /></React.Fragment>)}
     {inside && hung && <><Flare p={[0, 2.6, -1.7]} s={1.3} c={p.lamp} o={0.28} /><Point p={[0, 2.5, -1.5]} i={11} c={p.lamp} d={7} /></>}{!inside && b.win && !day && <Point p={[0, 1.6, -3.2]} i={16} c="#ffc070" d={6} />}
     <Motes p={[0, 0.2, -1]} s={[6, 3.4, 4]} n={34} c={p.lamp} size={0.032} f={f} up={0.05} o={0.45 + 0.05 * Math.sin(t)} />

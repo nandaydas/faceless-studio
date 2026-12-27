@@ -65,7 +65,7 @@ const SHAPE: Record<Exclude<Part['shape'], keyof typeof MAKE>, (w: number, h: nu
 };
 /** all layers of a part at its real size */
 const layers = (q: Part): [Layer, Geo][] => isBeast(q.shape) ? (Object.entries(beast(q.shape)) as [Layer, Geo][]).map(([k, g]) => [k, at(g, O3, O3, [q.w, q.h, q.d])]) : [['body', q.shape === 'box' ? SHAPE.box(q.w, q.h, q.d) : wrapUV(SHAPE[q.shape](q.w, q.h, q.d), (Math.PI * (q.w + q.d)) / 2, q.shape === 'ring' ? q.h * 3 : q.h)]];
-export type Obj = {geos: {g: Geo; part: number; layer: Layer; turns: number[]}[]; k: number; p: V3; w: number; h: number; base: number; x: number; focus: [V3, number]};
+export type Obj = {geos: {g: Geo; part: number; layer: Layer; turns: number[]}[]; k: number; p: V3; w: number; h: number; base: number; x: number; focus: [V3, number]; fall: V3; drop: V3};
 const MADE = new Map<number, Obj | null>();
 export const objOf = (i: number): Obj | null => { if (!MADE.has(i)) MADE.set(i, make(P.places[i])); return MADE.get(i)!; };
 const make = (pl: Place): Obj | null => {
@@ -75,6 +75,10 @@ const make = (pl: Place): Obj | null => {
   const geos = one.flatMap((l, n) => l.map((q) => ({part: n, ...q, turns: Array.from({length: o.parts[n].copies}, (_, j) => (j / o.parts[n].copies) * Math.PI * 2)})));
   const b = new THREE.Box3(), v = V(0, 0, 0); geos.forEach(({g, turns}) => { const p = g.attributes.position; for (const t of turns) { const C = Math.cos(t), S = Math.sin(t); for (let i = 0; i < p.count; i += 3) b.expandByPoint(v.set(p.getX(i) * C + p.getZ(i) * S, p.getY(i), p.getZ(i) * C - p.getX(i) * S)); } }); const s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), k = Math.min(o.height / Math.max(0.01, s.y), OBJ.w / Math.max(0.01, s.x, s.z)), h = s.y * k, w = Math.max(s.x, s.z) * k, base = o.stand ? objTop(h) : 0, p: V3 = [-c.x * k, -b.min.y * k, -c.z * k], x = w > 1.2 ? 0.3 : 0.02;
   const g = one[Math.min(o.focus, one.length - 1)][0].g; g.computeBoundingBox(); const fs = g.boundingBox!.getSize(new THREE.Vector3()), fc = g.boundingBox!.getCenter(new THREE.Vector3());
-  return {geos, k, p, w, h, base, x, focus: [[x + p[0] + fc.x * k, base + p[1] + fc.y * k, OBJ.z + p[2] + fc.z * k], Math.max(0.2, (Math.max(fs.x, fs.y, fs.z) * k) / 2)]};
+  // where the loose part lands: in the open mouth (or on top) of a part right under it, else on the floor. fall = that spot, drop = the way there
+  const size = (n: number) => { const q = new THREE.Box3(); one[n].forEach(({g}) => { g.computeBoundingBox(); q.union(g.boundingBox!); }); return q; }, L = Math.min(o.loose ?? o.focus, one.length - 1), A = size(L), m = A.getCenter(new THREE.Vector3()), r = (A.max.y - A.min.y) / 2;
+  const under = one.map((_, n) => n).filter((n) => n !== L).map((n) => ({q: size(n), beast: isBeast(o.parts[n].shape)})).filter(({q}) => q.max.y < A.min.y + r * 0.5 && Math.abs(m.x - (q.min.x + q.max.x) / 2) < (q.max.x - q.min.x) / 2 && m.z > q.min.z - 0.1 && m.z < q.max.z + 0.1).sort((a, b) => b.q.max.y - a.q.max.y)[0];
+  const to: V3 = under ? [m.x, under.q.max.y + r * (under.beast ? 0.1 : 1), under.beast ? (under.q.min.z + under.q.max.z) / 2 : m.z] : [m.x, (-base - p[1]) / k + r, m.z + r];
+  return {geos, k, p, w, h, base, x, fall: [to[0], to[1] - r, to[2]], drop: [0, to[1] - m.y, to[2] - m.z], focus: [[x + p[0] + fc.x * k, base + p[1] + fc.y * k, OBJ.z + p[2] + fc.z * k], Math.max(0.2, (Math.max(fs.x, fs.y, fs.z) * k) / 2)]};
 };
 export const objAt = (i: number, q: V3): V3 => [ownAt(i)[0] + q[0], q[1], q[2]];

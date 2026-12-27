@@ -11,14 +11,16 @@ Claude reads this before every script, shot plan and posting kit. Edit it freely
 
 ## Pictures
 - Flat 2D cut-out characters in 3D sets. No 3D characters.
-- A completely new cast in every short: new hair, clothes and colours.
+- Cast every short for its own story: clothes, headgear, build and things carried show the country, century and trade. Bring back an older cast, unchanged, only when the story, theme or period is the same.
+- Nothing floats over the picture except the captions: no titles, stamps, fact rows or labels. Show it by what people and things do.
+- Every scene is alive: birds, dust, leaves, smoke, sweat, tears, steam, Zs over sleepers, cobwebs in old places.
 - Characters, places and logos are original. Films and their characters may be named in words, not drawn.
 - No panic faces with huge teeth and eyes. For bad news use a slump and a sad face.
 - Something useful on screen in the first frame.
 
 ## Voice and sound
 - I record the voice in ElevenLabs. Write for speaking: commas and full stops where I should pause.
-- Soft music under the voice, real sound effects on cuts and cards.
+- Soft music under the voice, real sound effects on cuts and actions.
 
 ## Posting
 - YouTube title: 3 hashtags. YouTube description: 11. Instagram and Facebook caption: 5.

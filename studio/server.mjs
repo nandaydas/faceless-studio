@@ -27,6 +27,12 @@ async function info(slug) {
   return {slug, project: p, blocked: blocked(p), voice: (await ls(path.join(D, 'voice'))).some((f) => f.startsWith('take.')) ? {...v, current: v?.text === script(p) && !otherScript(v), other: otherScript(v)} : null, preview: stamp(path.join(D, 'work/preview.mp4')), stills: Object.fromEntries((await ls(path.join(D, 'work'))).filter((f) => /^still-\d+\.jpg$/.test(f)).map((f) => Number(f.match(/\d+/)[0])).filter((i) => p.lines[i]).map((i) => [i, {at: stamp(path.join(D, `work/still-${i}.jpg`)), fresh: drawn[i]?.key === shotKey(p, i), zoom: drawn[i]?.zoom ?? 1}])),
     finals: renders.filter((f) => f.endsWith('.mp4')).sort((a, b) => b.localeCompare(a, 'en', {numeric: true})), covers: renders.filter((f) => f.endsWith('.jpg')).map((f) => [f, stamp(path.join(D, 'renders', f))])};
 }
+/** the casts of the five newest other projects, so a new story gets new people */
+async function casts(slug) {
+  const all = (await ls(ROOT)).filter((s) => s !== slug && /^[a-z0-9-]+$/.test(s)).map((s) => path.join(ROOT, s, 'studio.json')).filter(existsSync).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs), out = [];
+  for (const f of all) { const p = await json(f); if (p?.cast?.length && out.push({video: p.title, cast: clean(p).cast}) === 5) break; }
+  return out;
+}
 // ---- one job at a time: rendering uses the whole computer ----
 let job = null;
 const view = () => job && {slug: job.slug, kind: job.kind, step: job.step, pct: job.pct, state: job.state, error: job.error, notes: job.notes, id: job.id};
@@ -151,7 +157,7 @@ async function api(req, parts, q) {
   if (sub === 'run') { if (!Object.hasOwn(JOBS, d.kind)) throw new Oops('Unknown job.'); return start(slug, d.kind, d.line); }
   if (sub === 'claude') {
     if (!claude.isKind(d.kind)) throw new Oops('Unknown request.'); if (d.kind !== 'script' && !p.lines.length) throw new Oops('Write the script first.');
-    const past = (await Promise.all((await ls(ROOT)).filter((s) => s !== slug && /^[a-z0-9-]+$/.test(s) && existsSync(path.join(ROOT, s, 'renders'))).map(async (s) => (await json(path.join(ROOT, s, 'studio.json')))?.title ?? s.replaceAll('-', ' ')))).join(', '), mem = `${await memory()}\nVideos already made (don't repeat a topic): ${past}`;
+    const past = (await Promise.all((await ls(ROOT)).filter((s) => s !== slug && /^[a-z0-9-]+$/.test(s) && existsSync(path.join(ROOT, s, 'renders'))).map(async (s) => (await json(path.join(ROOT, s, 'studio.json')))?.title ?? s.replaceAll('-', ' ')))).join(', '), mem = `${await memory()}\nVideos already made (don't repeat a topic): ${past}${d.kind === 'shots' ? `\nCharacters of the newest other videos. Never use one of them again, nor the same mix of cut, hat and colours, unless this story is a part of the same story or has the same theme and period: then bring back exactly those characters, unchanged. ${JSON.stringify(await casts(slug))}` : ''}`;
     const q2 = d.kind !== 'change' ? p : {...p, request: String(d.request ?? '').trim().slice(0, 4000), times: Object.values(JSON.parse((await fs.readFile(path.join(D, 'story/timeline.ts'), 'utf8').catch(() => '')).match(/SHOT_REAL[^=]*= (\{.*?\});/)?.[1] ?? '{}'))};
     if (d.kind === 'change' && !q2.request) throw new Oops('Write what you want changed first.');
     const r = await askClaude(slug, d.kind, q2, mem); if (d.kind === 'learn') return {lessons: r.lessons};

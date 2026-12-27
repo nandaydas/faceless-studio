@@ -3,6 +3,7 @@
 // y-DOWN frame whose origin is the part's pivot (anchor).
 import * as THREE from 'three';
 import {rcAcc, rcBody, rcCape, rcHead, rcMaskEyes, rcHornEyes, type RcLook} from './rc';
+import {LONG} from './wardrobe';
 export const INK = '#241726';
 
 // ---------- skeleton (metres, adult, before Look.scale) ----------
@@ -635,7 +636,7 @@ export function sackFor(who: Who, view: View): Sack {
     const sh = L.outfit === 'robe' ? 1.3 : 1.15;
     return {t: wt / 2 * sh, m: wb / 2 * 0.92, my: 0.5, b: wb / 2 * 0.98, us: 0.38, ub: 0.05, hem: 0.01, lean: ln, fr: side ? 0.08 : 0, bk: side ? 0.05 : 0};
   }
-  if (L.rc) { const w = 0.165 * (L.wide ?? 1) * (side ? 0.88 : 1); return L.rc.fit === 'robe' ? {t: w * 0.86, m: w * 1.3, my: 0.96, b: w * 1.32, us: 0.18, ub: 0.03, hem: 0.014, lean: ln, fr, bk} : {t: w * 0.9, m: w * 1.06, my: 0.62, b: w, us: 0.24, ub: 0.2, hem: 0.006, lean: ln, fr, bk}; }
+  if (L.rc) { const w = 0.165 * (L.wide ?? 1) * (side ? 0.88 : 1); return LONG.includes(L.rc.fit) ? {t: w * 0.86, m: w * 1.3, my: 0.96, b: w * 1.32, us: 0.18, ub: 0.03, hem: 0.014, lean: ln, fr, bk} : {t: w * 0.9, m: w * 1.06, my: 0.62, b: w, us: 0.24, ub: 0.2, hem: 0.006, lean: ln, fr, bk}; }
   switch (L.outfit) {
     case 'suit': return {t: wt / 2, m: wb / 2 * 1.04, my: 0.6, b: wb / 2 * 0.95, us: 0.2, ub: 0.07, hem: 0.006, lean: ln, fr, bk};
     case 'robe': return {t: wt / 2 * 0.96, m: wb / 2 * 1.0, my: 0.9, b: wb / 2 * 0.98, us: 0.2, ub: 0.04, hem: 0.012, lean: ln, fr: side ? 0.08 : 0, bk: side ? 0.05 : 0};
@@ -646,7 +647,7 @@ export function sackFor(who: Who, view: View): Sack {
   }
 }
 export function bodyTex(who: Who, view: View): PartTex {
-  const L = LOOKS[who], {wt, wb} = bodyDims(L, view), top = -SK.TOP, bot = L.rc?.fit === 'robe' ? 0.47 : SK.BOT, W = Math.max(wt, wb) * 1.3 + 0.1;
+  const L = LOOKS[who], {wt, wb} = bodyDims(L, view), top = -SK.TOP, bot = LONG.includes(L.rc?.fit ?? '') ? 0.47 : SK.BOT, W = Math.max(wt, wb) * 1.3 + 0.1;
   const pts = sackPts(top, bot, sackFor(who, view));
   return mk(`body:${who}:${view}`, W, SK.TOP + bot + 0.1, W / 2, SK.TOP + 0.04, 900, (g) => {
     const P = () => poly(g, pts);
@@ -902,10 +903,11 @@ function hairSideBack(g: G, L: Look, rx: number, ry: number, view: View) {
   if (view === 'back') { brush(g, [rx * 0.05, -ry * 0.75], [-rx * 0.2, -ry * 0.55], [-rx * 0.1, -ry * 0.3], 0.002, 0.008, 0.001, 'rgba(255,255,255,.22)'); return; }   // FACES: parting/whorl highlight
   g.beginPath(); g.moveTo(-rx * 0.2, -ry * 0.8); g.quadraticCurveTo(-rx * 0.7, -ry * 0.6, -rx * 0.8, -ry * 0.1); g.stroke();
 }
-export function headTex(who: Who, view: View): PartTex {
+export function headTex(who: Who, view: View, flush?: string): PartTex {
   const L = LOOKS[who], k = L.headK ?? 1, rx = SK.RX * k, ry = SK.RY * k;
-  return mk(`head:${who}:${view}`, rx * 2.8, ry * 3.0, rx * 1.4, ry * 1.6, 1150, (g) => {
-    if (L.rc) { const h = headPts(who, view, rx, ry); rcHead(g, L.rc, L, view, rx, ry, () => poly(g, h), INK, OUT, FACE); return; }
+  const big = !!L.rc?.hat;   // room for brims and plumes
+  return mk(`head:${who}:${view}:${flush ?? ''}`, rx * (big ? 3.8 : 2.8), ry * (big ? 3.7 : 3.0), rx * (big ? 1.9 : 1.4), ry * (big ? 2.3 : 1.6), 1150, (g) => {
+    if (L.rc) { const h = headPts(who, view, rx, ry); rcHead(g, {...L.rc, flush}, L, view, rx, ry, () => poly(g, h), INK, OUT, FACE); return; }
     // hair behind the head (bun, bob volume)
     if (L.hairStyle === 'bun') { const bx = view === 'side' ? -rx * 0.75 : 0, by = view === 'side' ? -ry * 0.75 : -ry * 1.02; g.beginPath(); g.arc(bx, by, 0.075 * k, 0, 7); fillInk(g, L.hair);
       g.beginPath(); g.arc(bx, by, 0.045 * k, 0.5, 2.6); g.lineWidth = 0.005; g.strokeStyle = 'rgba(36,23,38,.5)'; g.stroke(); }
@@ -1104,16 +1106,17 @@ export function hatTex(who: Who, view: View): PartTex | null {
 
 // ---------- face layers (shared by everybody; anchor = their own centre) ----------
 export type Expr = 'neutral' | 'happy' | 'fake' | 'sad' | 'smirk' | 'worried' | 'surprised' | 'closed' | 'wink' | 'angry' | 'smug' | 'tired' | 'proud'
-  | 'rage' | 'grin' | 'shock';   // FACES: peak-only expressions (teeth grid / big open mouth) - the defaults are small asymmetric mouths
+  | 'rage' | 'grin' | 'shock' | 'laugh' | 'cry' | 'furious' | 'asleep';   // FACES: peak-only expressions (teeth grid / big open mouth) - the defaults are small asymmetric mouths
 type EyeK = 'dot' | 'happy' | 'wide' | 'half' | 'closed' | 'wink' | 'tired' | 'blink' | 'lid';
 type BrowK = 'flat' | 'up' | 'high' | 'worried' | 'angry' | 'smirk';
-export type MouthK = 'line' | 'smile' | 'grin' | 'teeth' | 'frown' | 'smirk' | 'o' | 'wavy' | 'pant' | 'grit';
+export type MouthK = 'line' | 'smile' | 'grin' | 'teeth' | 'frown' | 'smirk' | 'o' | 'wavy' | 'pant' | 'grit' | 'laugh' | 'wail' | 'snore';
 // FACES: RC default = lidded deadpan eye + thick angled brow + small (10-15 % HW) asymmetric mouth; teeth grids only for rage / fake / grin
 export const EXPR: Record<Expr, {e: EyeK; b: BrowK; m: MouthK}> = {
   neutral: {e: 'lid', b: 'flat', m: 'line'}, happy: {e: 'happy', b: 'up', m: 'smile'}, fake: {e: 'wide', b: 'high', m: 'teeth'},
   sad: {e: 'dot', b: 'worried', m: 'frown'}, smirk: {e: 'half', b: 'smirk', m: 'smirk'}, worried: {e: 'wide', b: 'worried', m: 'wavy'},
   surprised: {e: 'wide', b: 'high', m: 'o'}, closed: {e: 'closed', b: 'flat', m: 'smile'}, wink: {e: 'wink', b: 'smirk', m: 'smirk'},
   angry: {e: 'lid', b: 'angry', m: 'frown'}, smug: {e: 'half', b: 'smirk', m: 'smile'}, tired: {e: 'tired', b: 'worried', m: 'pant'}, proud: {e: 'lid', b: 'up', m: 'smirk'},
+  laugh: {e: 'happy', b: 'up', m: 'laugh'}, cry: {e: 'closed', b: 'worried', m: 'wail'}, furious: {e: 'half', b: 'angry', m: 'frown'}, asleep: {e: 'closed', b: 'flat', m: 'snore'},
   rage: {e: 'dot', b: 'angry', m: 'grit'}, grin: {e: 'wide', b: 'up', m: 'grin'}, shock: {e: 'wide', b: 'high', m: 'teeth'},
 };
 export type Vis = 'M' | 'A' | 'E' | 'O';
@@ -1219,6 +1222,9 @@ export function mouthTex(m: MouthK, v: Vis, rich = false): PartTex {
     if (m === 'line') brush(g, [-0.024, 0.005], [0.004, 0.008], [0.03, -0.005], 0.004, 0.0105, 0.005);
     else if (m === 'smile') brush(g, [-0.03, -0.002], [0.0, 0.024], [0.036, -0.016], 0.004, 0.0115, 0.005);
     else if (m === 'grin') openD(0.058, 0.065);
+    else if (m === 'laugh') openD(0.046, 0.058);
+    else if (m === 'wail') { g.moveTo(-0.032, 0.03); g.quadraticCurveTo(-0.03, -0.012, 0.002, -0.012); g.quadraticCurveTo(0.034, -0.012, 0.034, 0.03); g.quadraticCurveTo(0, 0.012, -0.032, 0.03); g.closePath(); g.fillStyle = '#6a1e2a'; g.fill(); inkS(g, L); }
+    else if (m === 'snore') { ell(g, 0.004, 0.01, 0.012, 0.014); g.fillStyle = '#6a1e2a'; g.fill(); inkS(g, L); }
     else if (m === 'frown') brush(g, [-0.03, 0.01], [-0.004, -0.012], [0.028, 0.018], 0.005, 0.011, 0.004);
     else if (m === 'smirk') { brush(g, [-0.026, 0.008], [0.008, 0.014], [0.036, -0.012], 0.004, 0.0105, 0.006); g.beginPath(); g.moveTo(0.032, -0.02); g.quadraticCurveTo(0.043, -0.011, 0.038, -0.003); g.lineWidth = 0.0055; g.stroke(); }
     else if (m === 'o') { ell(g, 0.004, 0.008, 0.016, 0.021); g.fillStyle = '#6a1e2a'; g.fill(); inkS(g, L); }
@@ -1273,6 +1279,17 @@ export function basketTex(): PartTex {
     celBand(g, P, 0.03, -0.01);
     g.beginPath(); P(); inkS(g, 0.01);
     g.beginPath(); g.rect(-0.17, 0.12, 0.34, 0.03); fillInk(g, '#a8703a', 0.008);
+  });
+}
+/** small signs of a feeling, drawn around the head: tear, stream, steam puff, Z, burst line, vein */
+export function markTex(k: 'tear' | 'stream' | 'puff' | 'zed' | 'line' | 'gold' | 'vein'): PartTex {
+  return mk('mark:' + k, 0.2, 0.24, 0.1, 0.1, 900, (g) => {
+    if (k === 'tear') { g.beginPath(); g.moveTo(0, -0.034); g.bezierCurveTo(0.034, 0.004, 0.026, 0.034, 0, 0.034); g.bezierCurveTo(-0.026, 0.034, -0.034, 0.004, 0, -0.034); g.closePath(); fillInk(g, '#8fd2f4', 0.006); g.beginPath(); ell(g, -0.008, 0.012, 0.005, 0.009); g.fillStyle = '#fff'; g.fill(); }
+    if (k === 'stream') { g.beginPath(); g.moveTo(-0.017, -0.06); g.quadraticCurveTo(-0.03, 0.03, -0.024, 0.1); g.quadraticCurveTo(0, 0.128, 0.024, 0.1); g.quadraticCurveTo(0.03, 0.03, 0.017, -0.06); g.closePath(); fillInk(g, '#8fd2f4', 0.006); g.beginPath(); g.moveTo(-0.006, -0.04); g.quadraticCurveTo(-0.014, 0.03, -0.01, 0.09); g.lineWidth = 0.007; g.strokeStyle = '#e8f8ff'; g.stroke(); }
+    if (k === 'puff') { const B: [number, number, number][] = [[-0.036, 0.012, 0.03], [0.034, 0.01, 0.032], [0, -0.022, 0.038], [0.004, 0.026, 0.03]]; g.fillStyle = INK; for (const [x, y, r] of B) { g.beginPath(); g.arc(x, y, r + 0.007, 0, 7); g.fill(); } g.fillStyle = '#fbf7f2'; for (const [x, y, r] of B) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.beginPath(); g.arc(0.01, -0.014, 0.018, 2.6, 5.4); g.lineWidth = 0.006; g.strokeStyle = '#c9bccc'; g.stroke(); }
+    if (k === 'zed') { for (const [w, c] of [[0.036, INK], [0.02, '#ffffff']] as [number, string][]) { g.beginPath(); g.moveTo(-0.04, -0.044); g.lineTo(0.04, -0.044); g.lineTo(-0.04, 0.044); g.lineTo(0.04, 0.044); g.lineWidth = w; g.strokeStyle = c; g.stroke(); } }
+    if (k === 'line' || k === 'gold') for (const [w, c] of [[0.024, INK], [0.012, k === 'gold' ? '#ffd23a' : '#ffffff']] as [number, string][]) { g.beginPath(); g.moveTo(0, -0.034); g.lineTo(0, 0.034); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
+    if (k === 'vein') for (const [w, c] of [[0.02, INK], [0.011, '#e2382e']] as [number, string][]) for (let i = 0; i < 4; i++) { g.save(); g.rotate(i * Math.PI / 2); g.beginPath(); g.moveTo(0.012, 0.042); g.quadraticCurveTo(0.012, 0.012, 0.042, 0.012); g.lineWidth = w; g.strokeStyle = c; g.stroke(); g.restore(); }
   });
 }
 export function sweatTex(): PartTex {

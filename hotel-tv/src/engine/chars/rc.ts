@@ -1,14 +1,15 @@
 // "RC" drawing style (12_silent_leak on): measured on Rick's Clips' 10 most viewed animated shorts (2026-12-26). Look.rc switches a character to it;
 // setRC() in charparts.ts switches the shared parts (legs, outline, wide eyes) and is called once by the story, so older videos do not change.
 // Ball head as tall as the body and ~1.4x its width, no nose/blush, glossy hair cap with pale strand lines, bean body with soft side shading.
+import {drawHat, drawPattern, drawCut, drawWear, COVERS, LONG, type Cut, type HatK, type Pattern, type Wear} from './wardrobe';
 export type RcHair = 'tuft' | 'crop' | 'bob' | 'bun' | 'curly' | 'bald' | 'swoop' | 'bowl' | 'long' | 'wild' | 'combed' | 'mane' | 'waves' | 'wig' | 'slick';
-export type RcFit = 'hoodie' | 'waistcoat' | 'apron' | 'labcoat' | 'suit' | 'tee' | 'cardigan' | 'robe' | 'tails' | 'field' | 'storm' | 'dread' | 'dress' | 'knit' | 'flight' | 'armor' | 'navy';
-export type RcLook = {hair: RcHair; fit: RcFit; specs?: 'round' | 'square' | 'shades'; up3d?: boolean; stache?: 'walrus' | 'thin'; hat?: 'pillbox' | 'captain'; phones?: boolean; part?: number;
+export type RcFit = 'hoodie' | 'waistcoat' | 'apron' | 'labcoat' | 'suit' | 'tee' | 'cardigan' | 'robe' | 'tails' | 'field' | 'storm' | 'dread' | 'dress' | 'knit' | 'flight' | 'armor' | 'navy' | Cut;
+export type RcLook = {hair: RcHair; fit: RcFit; specs?: 'round' | 'square' | 'shades'; up3d?: boolean; stache?: 'walrus' | 'thin'; hat?: 'pillbox' | 'captain' | HatK; pattern?: Pattern; wear?: Wear[]; flush?: string; phones?: boolean; part?: number;
   beard?: 'full' | 'stubble' | 'goatee'; mask?: boolean | 'horn'; cape?: string};   // 13: iron mask (replaces the face, see maskEyes), cape = its colour
 type View = 'front' | 'side' | 'back';
 type G = CanvasRenderingContext2D;
 type Pt = [number, number];
-type Cols = {hair: string; main: string; second: string; accent: string; pants?: string};
+type Cols = {hair: string; main: string; second: string; accent: string; pants?: string; hatCol?: string};
 const TAU = Math.PI * 2;
 /** t > 0: toward white, t < 0: toward black */
 const mix = (hex: string, t: number) => { const n = parseInt(hex.slice(1), 16), to = t > 0 ? 255 : 0, a = Math.abs(t);
@@ -37,6 +38,7 @@ export function rcHead(g: G, R: RcLook, C: Cols, view: View, rx: number, ry: num
     g.fillStyle = col; for (const [x, y, r] of pts) { g.beginPath(); g.arc(X(x), Y(y), X(r), 0, TAU); g.fill(); }
     if (strands) for (const [x, y, r] of pts) { g.beginPath(); g.arc(X(x), Y(y), X(r * 0.55), 2.6, 5.2); ink(0.009, lite); g.beginPath(); g.arc(X(x), Y(y), X(r * 0.6), 0.2, 1.7); ink(0.007, dark); } };
   const h = R.hair;
+  const under = COVERS.includes(R.hat ?? ''); if (under) { g.save(); g.beginPath(); g.rect(X(-3), Y(-0.86), X(6), Y(5)); g.clip(); }   // a hat hides the hair above it
   // ---- behind the ball
   if (h === 'bob' || h === 'long') { const d = h === 'long' ? 1.08 : 0.86; shape(() => { g.moveTo(X(-1.02), Y(-0.3)); g.quadraticCurveTo(X(-1.3), Y(0.3), X(-1.12), Y(d)); g.quadraticCurveTo(0, Y(d + 0.2), X(1.12), Y(d)); g.quadraticCurveTo(X(1.3), Y(0.3), X(1.02), Y(-0.3)); g.closePath(); }, mix(col, -0.18)); }
   if (h === 'bun') { const bx = side ? -0.72 : 0.12, by = side ? -0.92 : -1.16; hair(() => g.ellipse(X(bx), Y(by), X(0.36), Y(0.31), 0, 0, TAU), false); for (const r of [0.22, 0.12]) { g.beginPath(); g.ellipse(X(bx), Y(by), X(r), Y(r * 0.85), 0, 2.4, 6); ink(0.009, lite); } }
@@ -51,7 +53,8 @@ export function rcHead(g: G, R: RcLook, C: Cols, view: View, rx: number, ry: num
   g.beginPath(); ball(); g.fillStyle = FACE; g.fill();
   g.save(); g.beginPath(); ball(); g.clip();
   const f = g.createRadialGradient(X(-0.28), Y(-0.25), X(0.55), X(-0.05), Y(-0.05), X(1.22)); f.addColorStop(0, 'rgba(255,255,255,0)'); f.addColorStop(0.6, 'rgba(206,176,190,.16)'); f.addColorStop(1, 'rgba(140,104,140,.5)');
-  g.fillStyle = f; g.fillRect(X(-1.5), Y(-1.5), X(3), Y(3)); g.restore();
+  g.fillStyle = f; g.fillRect(X(-1.5), Y(-1.5), X(3), Y(3));
+  if (R.flush) { const q = g.createLinearGradient(0, Y(-1), 0, Y(1)); q.addColorStop(0, R.flush); q.addColorStop(1, R.flush + '30'); g.fillStyle = q; g.fillRect(X(-1.5), Y(-1.5), X(3), Y(3)); } g.restore();
   g.beginPath(); ball(); ink(OUT * 1.12);
   if (R.mask === 'horn') { hornMask(g, C, view, X, Y, ball, ink, shape); return; }
   if (R.mask) { mask(g, C, view, X, Y, ball, ink, shape); return; }
@@ -98,6 +101,8 @@ tuft: () => { g.quadraticCurveTo(X(0.88), Y(-0.3), X(0.74), Y(-0.46)); g.quadrat
   if (h === 'mane' && !back) { for (const q of side ? [-0.45] : [-0.98, 0.98]) for (let i = 0; i < 4; i++) shape(() => g.ellipse(X(q + (i % 2 ? 0.02 : -0.02)), Y(0.42 + i * 0.2), X(0.115 - i * 0.012), Y(0.125), 0, 0, TAU), i === 3 ? C.accent : col, 0.008);
     if (!side) { g.beginPath(); g.moveTo(X(-0.93), Y(-0.36)); g.quadraticCurveTo(0, Y(-0.74), X(0.93), Y(-0.36)); ink(0.034); g.beginPath(); g.moveTo(X(-0.93), Y(-0.36)); g.quadraticCurveTo(0, Y(-0.74), X(0.93), Y(-0.36)); ink(0.018, C.accent); shape(() => { g.moveTo(0, Y(-0.7)); g.lineTo(X(0.12), Y(-0.55)); g.lineTo(0, Y(-0.4)); g.lineTo(X(-0.12), Y(-0.55)); g.closePath(); }, '#7fd4ff', 0.009); } }
   // ---- things worn on the head
+  if (under) g.restore();
+  if (R.hat && !['pillbox', 'captain'].includes(R.hat)) drawHat(g, R.hat, C, rx, ry, INK, OUT, back);
   if (R.hat === 'pillbox') { g.save(); g.translate(X(back ? -0.12 : 0.12), Y(-0.92)); g.rotate(back ? -0.12 : 0.12); shape(() => { g.moveTo(X(-0.52), Y(0.1)); g.lineTo(X(-0.47), Y(-0.36)); g.quadraticCurveTo(0, Y(-0.46), X(0.47), Y(-0.36)); g.lineTo(X(0.52), Y(0.1)); g.quadraticCurveTo(0, Y(0.2), X(-0.52), Y(0.1)); g.closePath(); }, C.main);
     g.beginPath(); g.moveTo(X(-0.5), Y(0.0)); g.quadraticCurveTo(0, Y(0.1), X(0.5), Y(0.0)); ink(0.02, C.accent); g.beginPath(); g.moveTo(X(-0.46), Y(-0.3)); g.quadraticCurveTo(0, Y(-0.38), X(0.46), Y(-0.3)); ink(0.011, C.accent); g.restore(); }
   if (R.hat === 'captain') { const o = side ? 0.12 : 0;
@@ -176,6 +181,8 @@ export function rcBody(g: G, R: RcLook, C: Cols, view: View, P: () => void, top:
   const tie = (y1: number) => { shp([[cx - 0.02, neck], [cx + 0.02, neck], [cx + 0.013, neck + 0.028], [cx - 0.013, neck + 0.028]], C.accent, 0.006); shp([[cx - 0.013, neck + 0.028], [cx - 0.028, y1 - 0.04], [cx, y1], [cx + 0.028, y1 - 0.04], [cx + 0.013, neck + 0.028]], C.accent, 0.006); };
   const bow = () => { for (const s of [-1, 1]) shp([[cx, neck + 0.022], [cx + s * 0.052, neck - 0.008], [cx + s * 0.052, neck + 0.052]], C.accent, 0.007); dot(cx, neck + 0.022, 0.014, C.accent); };
   const trousers = (y: number) => { g.fillStyle = C.pants ?? '#2a2a34'; g.fillRect(-0.6, y, 1.2, 0.5); ln([[-0.6, y], [0.6, y]]); };
+  if (R.pattern && R.pattern !== 'plain') drawPattern(g, R.pattern, C, hw, top, bot);
+  drawCut(g, R.fit, C, hw, neck, INK);
   switch (R.fit) {
     case 'hoodie': {
       g.fillStyle = C.second; g.fillRect(-0.6, top + H * 0.36, 1.2, 0.075); ln([[-0.6, top + H * 0.36], [0.6, top + H * 0.36]], 0.006); ln([[-0.6, top + H * 0.36 + 0.075], [0.6, top + H * 0.36 + 0.075]], 0.006);
@@ -247,6 +254,7 @@ export function rcBody(g: G, R: RcLook, C: Cols, view: View, P: () => void, top:
         for (const s of [-1, 1]) shp([[cx, neck - 0.02], [cx + s * 0.1, neck - 0.03], [cx + s * 0.09, neck + 0.045], [cx + s * 0.012, neck + 0.06]], C.second, 0.007); }
       break;
   }
+  if (R.wear?.length && !back) drawWear(g, R.wear, C, hw, neck, LONG.includes(R.fit), INK);
   // soft side shading + one pale sheen (no hard cel edge)
   const s = g.createLinearGradient(-hw, 0, hw, 0); s.addColorStop(0, 'rgba(24,8,32,.36)'); s.addColorStop(0.24, 'rgba(24,8,32,.04)'); s.addColorStop(0.36, 'rgba(255,255,255,.13)'); s.addColorStop(0.55, 'rgba(24,8,32,0)'); s.addColorStop(1, 'rgba(24,8,32,.46)');
   g.fillStyle = s; g.fillRect(-hw * 2, top, hw * 4, H + 0.1);

@@ -4,7 +4,7 @@
 // Limbs use an ink layer + fill layer per segment (all inks below all fills) so joints read as one continuous stroke.
 import React, {useEffect, useMemo} from 'react';
 import * as THREE from 'three';
-import {limbSpec, CART_K, SK, LOOKS, FACE, Who, View, Expr, Vis, HandK, EXPR, PartTex, InkFill, limbTex, sleeveTex, skirtTex, handTex, footTex, bodyTex, headTex, hatTex, eyesTex, browsTex, mouthTex, accTex, basketTex, sweatTex, isRC, maskEyesTex, capeTex} from './charparts';
+import {markTex, limbSpec, CART_K, SK, LOOKS, FACE, Who, View, Expr, Vis, HandK, EXPR, PartTex, InkFill, limbTex, sleeveTex, skirtTex, handTex, footTex, bodyTex, headTex, hatTex, eyesTex, browsTex, mouthTex, accTex, basketTex, sweatTex, isRC, maskEyesTex, capeTex} from './charparts';
 
 type V3 = [number, number, number];
 export type ActName = 'idle' | 'walk' | 'talk' | 'push' | 'point' | 'cross' | 'flex' | 'shrug' | 'slump' | 'bounce' | 'cheer' | 'tired' | 'tiredWalk'
@@ -348,6 +348,9 @@ function faceLife(p: Pose, c: PersonP, f: number, s: number) {
   if (c.from && (c.from.expr ?? 'neutral') !== (c.expr ?? 'neutral') && lf < 40) {   // reaction: squash 3 frames, stretch, settle
     const amp = (TAKE.has(c.expr ?? 'neutral') ? 0.075 : 0.055) * k, v = lf - 3, w = lf < 3 ? -sm(lf / 3) : -Math.cos(v * 0.6) * Math.exp(-v / 6);
     q += amp * w; p.hy += 0.16 * amp * w; brow += 0.12 * amp * w; }
+  if (c.expr === 'laugh') { const h = Math.abs(Math.sin(t * 13 + s)) * k; p.y += 0.018 * h; p.sq *= 1 + 0.03 * h; p.hy += 0.012 * h; tilt += 0.07 * Math.sin(t * 6.5 + s); }   // the whole body shakes
+  if (c.expr === 'furious') p.hd += 0.018 * Math.sin(t * 38);
+  if (c.expr === 'asleep') { const b = Math.sin(t * 2.1 + s); p.tsy *= 1 + 0.018 * b; p.hy += 0.012 * b; tilt += 0.1; }
   p.hsq = 1 + q; p.hd += tilt; p.brow += brow; p.bt = bt * k; p.mt = mt * k;
 }
 export function computePose(c: PersonP, f: number, view: View, dir: number, cam?: THREE.Vector3, vel?: THREE.Vector3 | null): Pose {
@@ -399,6 +402,7 @@ export function computePose(c: PersonP, f: number, view: View, dir: number, cam?
 const SEAT_HIP = 0.5;
 /** v9 (RC: the whole body acts the face): [torso stretch, head drop, gaze up/down, head tilt, wider stance] per expression */
 const POSTURE: Partial<Record<Expr, [number, number, number, number, number]>> = {
+  laugh: [1.03, 0.008, 0.014, 0.05, 0.03], cry: [0.95, -0.02, -0.01, 0.07, 0], furious: [1.02, -0.012, -0.004, 0, 0.07], asleep: [0.94, -0.03, -0.02, 0.17, 0],
   sad: [0.96, -0.02, -0.012, 0.08, 0], worried: [0.98, -0.012, -0.006, 0.07, 0], tired: [0.96, -0.02, -0.01, 0.06, 0],
   proud: [1.035, 0.008, 0.01, 0.03, 0.04], smug: [1.025, 0.006, 0.008, 0.08, 0.03], happy: [1.02, 0.004, 0.004, 0.06, 0],
   grin: [1.03, 0.006, 0.006, 0.07, 0.04], shock: [1.04, 0.01, 0.004, -0.04, 0.07], surprised: [1.03, 0.008, 0.004, -0.05, 0.04], rage: [0.99, -0.008, 0, 0, 0.08], angry: [1.0, -0.006, 0, 0.03, 0.05]};
@@ -455,13 +459,14 @@ const Part: React.FC<{p: PartTex; x?: number; y?: number; z?: number; sx?: numbe
 const IF: React.FC<{t: InkFill; sy?: number; far?: boolean; z?: number}> = ({t, sy = 1, far, z = 0}) => <><Part p={t.ink} sy={sy} far={far} z={z} /><Part p={t.fill} sy={sy} far={far} z={z + 0.0015} /></>;
 
 /** RC limb: a single round-ended ribbon that bends in a curve through the joint instead of two sticks with a corner */
+import {sleeveOf} from './wardrobe';
 const NS = 28;
 const ribbon = () => { const g = new THREE.BufferGeometry(), n = NS + 1, ix: number[] = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 4).fill(0.5), 2)); for (let i = 0; i < NS; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix); return g; };
 const limbMats = new Map<string, THREE.MeshBasicMaterial>();
 const limbMat = (col: string) => { let m = limbMats.get(col); if (!m) { m = new THREE.MeshBasicMaterial({side: THREE.DoubleSide}); litPart(m, {key: 'limb', w: 1, h: 1, ax: 0.5, ay: 0.5} as PartTex); m.color.set(col); limbMats.set(col, m); } return m; };
 /** a0, a1 = root and joint angles, l0, l1 = segment lengths, s = side sign */
-const Noodle: React.FC<{kind: 'arm' | 'leg'; a0: number; a1: number; l0: number; l1: number; s: number}> = ({kind, a0, a1, l0, l1, s}) => {
-  const g = useMemo(() => [ribbon(), ribbon()], []), sp = limbSpec(kind);
+const Noodle: React.FC<{kind: 'arm' | 'leg'; a0: number; a1: number; l0: number; l1: number; s: number; sleeve?: ReturnType<typeof sleeveOf>}> = ({kind, a0, a1, l0, l1, s, sleeve}) => {
+  const g = useMemo(() => [0, 1, 2, 3, 4].map(ribbon), []), sp = limbSpec(kind);
   useEffect(() => () => g.forEach((q) => q.dispose()), [g]);
   const t0 = s * a0, t1 = s * (a0 + a1), bow = 0.09 * (l0 + l1) * Math.max(0, 1 - Math.abs(a1) / 0.6) * s;   // a straight limb keeps a slight outward bow (fixed side, so it never snaps over)
   const bx = l0 * Math.sin(t0) + bow * Math.cos(t0), by = -l0 * Math.cos(t0) + bow * Math.sin(t0), cx = l0 * Math.sin(t0) + l1 * Math.sin(t1), cy = -l0 * Math.cos(t0) - l1 * Math.cos(t1);
@@ -470,11 +475,28 @@ const Noodle: React.FC<{kind: 'arm' | 'leg'; a0: number; a1: number; l0: number;
   const ox = -ay / al * e0, oy = ax / al * e0, p1x = qx + ox, p1y = qy + oy, p2x = qx - ox, p2y = qy - oy;
   const at = (u: number) => { const v = 1 - u, b1 = 3 * v * v * u, b2 = 3 * v * u * u, b3 = u * u * u; return [b1 * p1x + b2 * p2x + b3 * cx, b1 * p1y + b2 * p2y + b3 * cy]; };
   const dir = (u: number) => { const v = 1 - u, x = v * v * p1x + 2 * v * u * (p2x - p1x) + u * u * (cx - p2x), y = v * v * p1y + 2 * v * u * (p2y - p1y) + u * u * (cy - p2y), l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
-  g.forEach((q, k) => { const P = q.attributes.position as THREE.BufferAttribute, C = 5;   // k 0 = ink, 1 = fill; the first and last C steps are the round ends
+  if (sleeve) g.slice(2).forEach((q, k) => { const P = q.attributes.position as THREE.BufferAttribute;   // k 0 = ink, 1 = cloth, 2 = cuff: a tube that widens toward the hand, open at the wrist
+    for (let i = 0; i <= NS; i++) { const e = k ? 0 : 0.012, v = i / NS, u = k === 2 ? 0.7 + 0.16 * v : Math.min(0.86 + e * 2, v * (0.86 + e * 2)), w = 0.031 + (sleeve.w - 0.031) * Math.pow(u / 0.86, 1.6) + (k ? 0 : 0.0095), [x, y] = at(u), [dx, dy] = dir(u);
+      P.setXYZ(i * 2, x - dy * w, y + dx * w, 0); P.setXYZ(i * 2 + 1, x + dy * w, y - dx * w, 0); }
+    P.needsUpdate = true; });
+  g.slice(0, 2).forEach((q, k) => { const P = q.attributes.position as THREE.BufferAttribute, C = 5;   // k 0 = ink, 1 = fill; the first and last C steps are the round ends
     for (let i = 0; i <= NS; i++) { const u = Math.min(1, Math.max(0, (i - C) / (NS - 2 * C))), hw = (u < 0.5 ? sp.w[0] + (sp.w[1] - sp.w[0]) * u * 2 : sp.w[1] + (sp.w[2] - sp.w[1]) * (u * 2 - 1)) / 2 + (k ? 0 : sp.out), e = i < C ? i / C - 1 : i > NS - C ? (i - NS + C) / C : 0, r = hw * Math.sqrt(Math.max(0, 1 - e * e)), [x, y] = at(u), [dx, dy] = dir(u);
       P.setXYZ(i * 2, x + dx * e * hw - dy * r, y + dy * e * hw + dx * r, 0); P.setXYZ(i * 2 + 1, x + dx * e * hw + dy * r, y + dy * e * hw - dx * r, 0); }
     P.needsUpdate = true; });
-  return <><mesh geometry={g[0]} material={limbMat(sp.ink)} layers={NOINK} frustumCulled={false} castShadow /><mesh geometry={g[1]} material={limbMat(sp.col)} position={[0, 0, 0.0015]} layers={NOINK} frustumCulled={false} /></>;
+  return <><mesh geometry={g[0]} material={limbMat(sp.ink)} layers={NOINK} frustumCulled={false} castShadow /><mesh geometry={g[1]} material={limbMat(sp.col)} position={[0, 0, 0.0015]} layers={NOINK} frustumCulled={false} />{sleeve && [sp.ink, sleeve.col, sleeve.cuff].map((c, k) => <mesh key={k} geometry={g[2 + k]} material={limbMat(c)} position={[0, 0, 0.0024 + k * 0.0008]} layers={NOINK} frustumCulled={false} castShadow={k === 0} />)}</>;
+};
+
+/** what a feeling looks like around the head: sweat, tears, steam, Zs, burst lines */
+const Marks: React.FC<{c: PersonP; f: number; rx: number; ry: number}> = ({c, f, rx, ry}) => {
+  const t = f / 30 + (c.seed ?? 0) * 0.37, e = c.expr, u = (n: number, d: number) => (t / d + n) % 1, H = LOOKS[c.who].rc?.hat ? 0.55 : 0, grow = (v: number) => Math.min(1, v * 7, (1 - v) * 5), out: React.ReactNode[] = [];
+  const put = (k: Parameters<typeof markTex>[0], x: number, y: number, s = 1, rz = 0, sx = s) => { if (s > 0.02) out.push(<Part key={out.length} p={markTex(k)} x={rx * x} y={ry * y} z={0.012 + out.length * 0.0004} sx={sx} sy={s} rz={rz} />); };
+  if (e === 'worried' || e === 'tired') for (const [n, x] of (e === 'worried' ? [[0, 0.86], [0.55, -0.9]] : [[0, 0.88]]) as [number, number][]) { const v = u(n, 1.9); put('tear', x * (1 - 0.06 * v), 0.52 - 0.95 * v * v, 1.05 * grow(v)); }
+  if (e === 'laugh') for (const q of [-1, 1]) for (const n of [0, 0.5]) { const v = u(n + (q > 0 ? 0.2 : 0), 0.75); put('tear', q * (0.52 + 0.85 * v), 0.02 + 1.15 * v - 1.9 * v * v, 0.95 * grow(v), q * (0.9 - 2.1 * v)); }
+  if (e === 'cry') for (const q of [-1, 1]) { put('stream', q * 0.34 + 0.02, -0.42 + 0.02 * Math.sin(t * 9), 1.25 + 0.06 * Math.sin(t * 11 + q), 0, 1); const v = u(q > 0 ? 0 : 0.5, 0.7); put('tear', q * 0.42, -0.86 - 0.9 * v * v, 0.8 * grow(v)); }
+  if (e === 'furious') { for (const q of [-1, 1]) for (const n of [0, 0.33, 0.66]) { const v = u(n + (q > 0 ? 0.15 : 0), 0.95); put('puff', q * (1.02 + 0.85 * v), 0.12 + 0.75 * v, (0.35 + 0.85 * v) * grow(v)); } put('vein', 0.6, 0.62, 0.85 + 0.12 * Math.sin(t * 14)); }
+  if (e === 'asleep') for (const n of [0, 0.34, 0.67]) { const v = u(n, 2.6); put('zed', 0.55 + H + 0.75 * v + 0.12 * Math.sin(v * 9), 0.75 + 1.35 * v, (0.4 + 0.85 * v) * grow(v), -0.15 + 0.25 * Math.sin(v * 7)); }
+  if ((e === 'surprised' || c.act === 'eureka') && (c.lf ?? 99) > 1) { const v = (c.lf ?? 99) / 30, s = v < 1.1 ? Math.min(1, v * 6) * Math.min(1, (1.1 - v) * 5) : 0; for (const a of [-0.95, -0.48, 0, 0.48, 0.95]) put(c.act === 'eureka' ? 'gold' : 'line', Math.sin(a) * (1.5 + H + 0.12 * s), Math.cos(a) * (1.55 + H + 0.12 * s) - 0.08, 1.15 * s, -a); }
+  return <>{out}</>;
 };
 
 /** 05 v7: acts whose hands touch the head / face draw the arms in front of the head (it sits at z 0.036 and hid them) */
@@ -520,7 +542,7 @@ export const Character: React.FC<{c: PersonP; f: number; cam: THREE.Vector3; vel
   const arm = (a: Arm, s: number, x: number, z: number, far: boolean, st: number, hand: HandK, basket: boolean) => {
     const ht = handTex(hand, big, sleeved ? L.skin : FACE, sleeved), comp = -(torsoRot + s * (a[0] + a[1] + a[2]));
     return (
-      <group position={[x, SK.SY * p.tsy + p.sh, z]}>{noodle && <Noodle kind="arm" a0={a[0]} a1={a[1]} l0={SK.UA * st} l1={SK.FA * st} s={s} />}<group rotation={[0, 0, s * a[0]]}>
+      <group position={[x, SK.SY * p.tsy + p.sh, z]}>{noodle && <Noodle kind="arm" sleeve={L.rc && sleeveOf(L.rc.fit, L)} a0={a[0]} a1={a[1]} l0={SK.UA * st} l1={SK.FA * st} s={s} />}<group rotation={[0, 0, s * a[0]]}>
         {!noodle && <IF t={ua} sy={st} far={far} />}
         <group position={[0, -SK.UA * st, 0]} rotation={[0, 0, s * a[1]]}>
           {!noodle && <IF t={fa} sy={st} far={far} />}
@@ -551,7 +573,8 @@ export const Character: React.FC<{c: PersonP; f: number; cam: THREE.Vector3; vel
             {arm(p.aR, 1, shx[1], (FACE_ARMS.has(c.act ?? 'idle') || (isRC() && (c.act === 'think' || c.act === 'film'))) && !back ? 0.052 : Z.aR, false, p.stR, p.hR, !!c.basket)}
             <group position={[0, SK.NECK * p.tsy + p.sh * 0.6 + p.hy, Z.head]} rotation={[0, 0, p.hd]} scale={[1 / (p.hsq ?? 1), p.hsq ?? 1, 1]}>
               <group position={[0, SK.HC * hk, 0]}>
-                <Part p={headTex(c.who, view)} />
+                <Part p={headTex(c.who, view, isRC() && c.expr === 'furious' ? '#e0402e' : undefined)} />
+                {isRC() && !back && <Marks c={c} f={f} rx={rx} ry={ry} />}
                 {/* FACES: 3/4 turn - features slide up to ~0.16 m*turn toward the look side and compress; eyes sit low and close under the brows */}
                 {!back && L.rc?.mask && <group position={[side ? 0.24 * rx : 0, 0, 0.002]}><Part p={maskEyesTex(c.who, p.blink || ex.b === 'angry' ? 'thin' : ex.e === 'wide' ? 'wide' : 'mid', p.look * 2, !!c.talk && p.vis !== 'M')} /></group>}
                 {!back && !L.rc?.mask && <group position={[(side ? 0.12 : 0.16) * turn * hk, p.lookY * hk, 0.002]} scale={[hk * (1 - 0.22 * Math.min(1, Math.abs(turn))), hk, 1]}>
@@ -561,7 +584,7 @@ export const Character: React.FC<{c: PersonP; f: number; cam: THREE.Vector3; vel
                   <Part p={accTex(c.who)} z={0.002} x={side && L.rc?.beard ? -0.05 : 0} sx={side && L.rc?.beard ? 0.8 : 1} />
                 </group>}
                 {hat && <Part p={hat} y={p.hat} x={side ? 0.01 : 0} z={0.006} />}
-                {p.sweat > 0.5 && !back && <Part p={sweatTex()} x={rx * 0.92} y={ry * 0.45 - drip} z={0.008} />}
+                {p.sweat > 0.5 && !back && c.expr !== 'worried' && c.expr !== 'tired' && <Part p={sweatTex()} x={rx * 0.92} y={ry * 0.45 - drip} z={0.008} />}
               </group>
             </group>
           </group>

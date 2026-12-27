@@ -40,10 +40,12 @@ def hit(path, t, db, dur=None, r=1.0):
 def synth(x, t, db): put(sfx, x / np.abs(x).max() * 10 ** (db / 20), t)
 boom = lambda t, db, f=42, d=1.3: synth(np.sin(2 * np.pi * (f * tt(d) + 14 * (1 - np.exp(-tt(d) * 9)))) * env(int(d * SR), 0.004, 6), t, db)
 def rumble(t, db, d=1.6): n = int(d * SR); synth(lp(rng.normal(0, 1, n), 420) * env(n, 0.05, 5), t, db)
-SW = sorted(glob.glob(OGA + 'swishes/swishes/*.wav')); DING = OGA + 'bell_ding1/bell_ding1.wav'; STAMP = OGA + 'RPGsounds_Kenney/OGG/bookClose.ogg'; assert SW
+SW = sorted(glob.glob(OGA + 'swishes/swishes/*.wav')); DING = OGA + 'bell_ding1/bell_ding1.wav'; assert SW
 for i, l in enumerate(P['lines']):
-    t = SHOT[f's{i + 1}']; end = SHOT.get(f's{i + 2}', last); k = l['sfx']; c = l['card']
+    t = SHOT[f's{i + 1}']; end = SHOT.get(f's{i + 2}', last); k = l['sfx']; d = t + 0.35 * (end - t)   # d: when the main object starts to move, as in template/alive.tsx
     if i: hit(SW[i % len(SW)], t - 0.05, -19)
+    if l['move'] == 'drop': hit(KEN + 'impactMetal_medium_002.ogg', d + 0.42, -11); hit(KEN + 'impactMetal_light_001.ogg', d + 0.7, -21)
+    if l['move'] == 'shake': rumble(d, -15, 1.8)
     if k == 'boom': boom(t + 0.05, -9)
     if k == 'impact': hit(KEN + 'impactMetal_heavy_001.ogg', t + 0.05, -13, r=0.75)
     if k == 'ding': hit(DING, t + 0.08, -20, dur=0.9)
@@ -51,9 +53,5 @@ for i, l in enumerate(P['lines']):
     if k == 'footsteps':
         for n in range(5): hit(KEN + f'footstep_concrete_00{n}.ogg', t + 0.2 + n * 0.24, -18)
     if k == 'splash': n = int(max(1, end - t) * SR); synth(lp(rng.normal(0, 1, n), 700) * (0.6 + 0.4 * np.sin(np.arange(n) / SR * 2.1)) * np.minimum(1, np.arange(n) / 9600), t, -25)
-    if c['type'] == 'stamp': hit(STAMP, t + 0.1, -12, r=0.8)
-    if c['type'] == 'rows':
-        rows = [r for r in c.get('rows') or [] if r[0] or r[1]][:3]
-        for n in range(len(rows)): hit(STAMP, t + (end - t) * 0.8 * n / len(rows) + 0.15, -17)
 sfx *= min(1, 0.38 / (np.abs(sfx).max() + 1e-9)); mix = bed + sfx; mix *= min(1, 0.85 / np.abs(mix).max())
 wavfile.write(R + 'public/bed.wav', SR, (np.stack([mix, mix], 1) * 32767).astype(np.int16)); print(f'bed {LV - meter.integrated_loudness(bed):.1f} LU under the voice')
