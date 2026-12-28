@@ -15,7 +15,7 @@ export const ownAt = (i: number): [number, number, number] => [130 + 44 * i, 0, 
 export const OBJ = {z: -1.75, w: 2.1};
 export const objTop = (h: number) => (h > 1.4 ? 0 : Math.min(0.85, 1.75 - h));
 /** where a sign stands in a designed place */
-export const SIGN: [number, number, number] = [-1.12, 0, -1.0];
+export const SIGN: [number, number, number] = [-1.95, 0, -0.7];
 /** the sign that stands in the place of line i: its own, else the last one put there, else the next one (same rule as project.mjs) */
 export const signOf = (i: number) => { const has = (l: Line) => l.scene === P.lines[i].scene && l.sign.kind !== 'none'; return ([...P.lines.slice(0, i + 1)].reverse().find(has) ?? P.lines.slice(i).find(has))?.sign; };
 export const showsSign = (i: number, cam: Cam) => cam === 'sign' && !!P.places[placeNo(P.lines[i].scene)] && !!signOf(i);
@@ -23,3 +23,10 @@ export const showsSign = (i: number, cam: Cam) => cam === 'sign' && !!P.places[p
 export const showsObject = (l: Line, cam: Cam) => (cam === 'object' || cam === 'detail') && !!P.places[placeNo(l.scene)]?.object;
 export const key = (i: number) => 's' + (i + 1);
 export const lineOf = (n: string) => P.lines[Number(n.slice(1)) - 1];
+/** lines that follow each other in one place are one unbroken camera flight, a..b. The people of the whole flight are there from its first frame (same rule as project.mjs) */
+export type Run = {a: number; b: number; who: number[]};
+export const RUNS: Run[] = []; export const runOf = (i: number) => RUNS.find((r) => i >= r.a && i <= r.b)!;
+P.lines.forEach((l, i) => {
+  const r = RUNS[RUNS.length - 1], prev = P.lines[i - 1], who = [...new Set([...(r?.who ?? []), ...l.who.map((q) => q.c)])], room = l.scene[0] === 'p' ? 5 : 2;
+  if (r && prev.scene === l.scene && !prev.cover && !l.cover && who.length <= room) { r.b = i; r.who = who; } else RUNS.push({a: i, b: i, who: [...new Set(l.who.map((q) => q.c))].slice(0, room)});
+});

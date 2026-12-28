@@ -37,8 +37,10 @@ export function clean(p) {
 }
 /** the sign that stands in the place of line i: its own, else the last one put there, else the next one */
 const signOf = (lines, i) => { const has = (l) => l.scene === lines[i].scene && l.sign.kind !== 'none'; return (lines.slice(0, i + 1).findLast(has) ?? lines.slice(i).find(has))?.sign; };
+/** the lines filmed in one flight with line i: they share its people and their places */
+const flight = (L, i) => { let a = i, b = i; while (a && L[a - 1].scene === L[i].scene) a--; while (b + 1 < L.length && L[b + 1].scene === L[i].scene) b++; return L.slice(a, b + 1); };
 /** everything that changes how line i looks: a drawn picture is up to date while this stays the same */
-export const shotKey = (p, i) => JSON.stringify([i, p.lines[i], p.lines[i].who.map((q) => p.cast[q.c]), p.places?.[O.own.indexOf(p.lines[i].scene)] ?? p.signs, p.lines.slice(0, i).some((l) => l.scene === p.lines[i].scene && l.move === 'drop'), signOf(p.lines, i)], (k, v) => (k === 'then' && v === 'none' ? undefined : v));   // pictures drawn before second views existed stay up to date
+export const shotKey = (p, i) => JSON.stringify([i, p.lines[i], flight(p.lines, i).map((l) => [l.who.map((q) => [q, p.cast[q.c]]), l.cam, l.then, l.move, l.fx]), p.places?.[O.own.indexOf(p.lines[i].scene)] ?? p.signs, p.lines.slice(0, i).some((l) => l.scene === p.lines[i].scene && l.move === 'drop'), signOf(p.lines, i)], (k, v) => (k === 'then' && v === 'none' ? undefined : v));   // pictures drawn before second views existed stay up to date
 /** the project with the thumbnail's picture in place of its longest line (given the length of each line), and which line that is */
 export function coverShot(p, secs) {
   const i = secs.indexOf(Math.max(...secs)), {words, ...c} = p.cover;   // nobody is caught halfway through a fall

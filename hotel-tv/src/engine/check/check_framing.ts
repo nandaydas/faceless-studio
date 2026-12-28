@@ -123,7 +123,7 @@ export function check(step = 2, from = 0, to = TOTAL, v2 = false) {
     // covering a big part of the frame (FGBLOCK)
     { const fw = new THREE.Vector3(); cam.getWorldDirection(fw);
       const subjD = c.anchor.clone().sub(c.p).dot(fw);
-      st.people.forEach((o, j) => { if (subjChars.has(j)) return; const r = charPts(o, f, c.p, vel[j]); const dz = r.head.clone().sub(c.p).dot(fw); if (dz < 0.1) return;
+      st.people.forEach((o, j) => { if (subjChars.has(j)) return; const r = charPts(o, f, c.p, vel[j]); const dz = r.head.clone().sub(c.p).dot(fw); if ([r.head, r.cheekL, r.cheekR].some((q) => q.clone().sub(c.p).dot(fw) < 0.1)) return;   // beside or behind the camera: such a point would project to the wrong side
         const pts = [r.top, r.chin, r.cheekL, r.cheekR].map(P), nin = pts.filter((n) => isIn(n)).length;
         const still = !vel[j] || Math.hypot(vel[j]!.x, vel[j]!.z) < 0.004;   // walkers entering / leaving the frame are fine
         if (still && nin > 0 && nin < 4 && dz < subjD * 1.6) add('EDGE', `${o.who} face cut by the frame edge`);

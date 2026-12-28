@@ -1,5 +1,5 @@
 // Solids for the checkers. [x0, x1, y0, y1, z0, z1, name]
-import {P, key, ownAt} from './project';
+import {P, key, ownAt, RUNS} from './project';
 import {CRASH, HANG, VAULT, BEACH, POD, PLINTH, VPOD} from './places';
 type Box = [number, number, number, number, number, number, string];
 const room = (x: number, w: number, z0: number, z1: number, n: string): Box[] => [[x - w - 0.3, x + w + 0.3, 0, 5, z0 - 0.4, z0, n + ' back wall'], [x - w - 0.4, x - w, 0, 5, z0, z1, n + ' left wall'], [x + w, x + w + 0.4, 0, 5, z0, z1, n + ' right wall']];
@@ -11,4 +11,4 @@ export const SOLIDS: Box[] = [
   [BEACH[0] + 0.5, BEACH[0] + 2.6, 0, 0.7, -1.7, -0.7, 'lifeboat'],
 ];
 export const LOGIC_SOLIDS: Box[] = SOLIDS.filter((x) => /crashed pod|bench|escape pod|lifeboat/.test(x[6]));
-export const GATE_WAIVERS: {key: string; kind: string; why: string}[] = P.lines.flatMap((l, i) => (l.scene === 'workshop' ? [{key: key(i) + '0', kind: 'FLOOR', why: 'they stand on the 6 cm turntable (gate keys are line name + camera key number)'}] : l.scene === 'hall' ? [{key: key(i) + '0', kind: 'OCCL', why: 'the empty stand is only drawn when nobody is there, and then it is the subject'}] : []));
+export const GATE_WAIVERS: {key: string; kind: string; why: string}[] = RUNS.flatMap((r) => { const s = P.lines[r.a].scene, all = Array.from({length: 80}, (_, j) => key(r.a) + Math.floor(j / 2) + (j % 2 ? '~' : '')); return s === 'workshop' ? all.map((k) => ({key: k, kind: 'FLOOR', why: 'they stand on the 6 cm turntable (gate keys are line name + camera key number, ~ while it flies there)'})) : s === 'hall' ? all.map((k) => ({key: k, kind: 'OCCL', why: 'the empty stand is only drawn when nobody is there, and then it is the subject'})) : []; });

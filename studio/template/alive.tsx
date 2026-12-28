@@ -6,7 +6,7 @@ import {WORDS_REAL} from './timeline';
 import {now} from './light';
 import {cv, tx, rnd} from './kit';
 import {at, rb, merge, cyl, Me, plane, canvases, std, Glow, type Geo} from './geo';
-import {P, OBJ, SIGN, key, placeNo, signOf, type Line} from './project';
+import {P, OBJ, SIGN, key, placeNo, signOf, runOf, type Line} from './project';
 import {objOf} from './obj';
 import {skinned} from './skins';
 const flat = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({side: THREE.DoubleSide, toneMapped: false, ...o});
@@ -18,13 +18,15 @@ export const FALL = 0.42, startOf = (i: number) => { const a = R[key(i)]; return
 const DOWN = /^\W*(drop|fall|fell|collaps|faint|toppl|tumbl|slip|trip|crash|down\b)/i;
 export const FAINT = 0.8, faintAt = (i: number) => { const a = R[key(i)], b = shotEndReal(key(i)), w = WORDS_REAL.find(([q, s]) => s >= a - 0.01 && s < b && DOWN.test(q)); return w ? Math.max(a + 0.15, Math.min(b - 1.1, w[1] - 0.32)) : a + 0.24 * (b - a); };
 const lineNo = (f: number) => Number(shotAt(f).name.slice(1)) - 1;
+/** how far the object has turned since the camera came to this place: it slows to a stop and never jumps back */
+const turned = (i: number, t: number) => { let a = 0; for (let k = runOf(i).a; k <= i; k++) { const q = P.lines[k]; if (q.move !== 'spin') continue; const e = shotEndReal(key(k)), u = Math.min(t, e) - R[key(k)], v = Math.max(0, t - e); a += ([q.cam, q.then].includes('detail') ? 0.06 : 0.9) * (u + 0.4 * (1 - Math.exp(-v / 0.4))); } return a; };
 /** the main object at this frame: how far the loose part has fallen (0-1) and seconds since it landed, and how the whole thing moves */
 export const moveAt = (f: number) => {
   const i = lineNo(f), l = P.lines[i], t = f / 30 - startOf(i), on = l.move !== 'none' && t > 0, same = (q: Line) => q.scene === l.scene;
   const before = P.lines.slice(0, i).some((q) => same(q) && q.move === 'drop'), dropping = l.move === 'drop', u = cl(t / FALL), v = t - FALL;
   const fell = dropping ? (t <= 0 ? 0 : u < 1 ? u * u : 1 - 0.09 * Math.abs(Math.sin(v * 11)) * Math.exp(-v * 7)) : before ? 1 : 0;
   const sh = l.move === 'shake' && on ? Math.min(1, t * 6) * Math.exp(-Math.max(0, t - 1.2) * 2) : dropping && v > 0 ? 0.5 * Math.exp(-v * 9) : 0;
-  return {fell, since: dropping ? v : -1, ry: l.move === 'spin' ? ([l.cam, l.then].includes('detail') ? 0.05 * Math.sin(1.3 * (f / 30 - R[key(i)])) : 0.9 * (f / 30 - R[key(i)])) : 0.02 * sh * Math.sin(t * 47), rz: 0.022 * sh * Math.sin(t * 58), x: 0.018 * sh * Math.sin(t * 71), y: l.move === 'rise' ? -1.4 * (1 - cl((f / 30 - R[key(i)]) / 1.1)) ** 3 : 0, shaking: l.move === 'shake' && on};
+  return {fell, since: dropping ? v : -1, ry: turned(i, f / 30) + 0.02 * sh * Math.sin(t * 47), rz: 0.022 * sh * Math.sin(t * 58), x: 0.018 * sh * Math.sin(t * 71), y: P.lines.slice(i + 1, runOf(i).b + 1).some((q) => q.move === 'rise') && l.move !== 'rise' ? -1.4 : l.move === 'rise' ? -1.4 * (1 - cl((f / 30 - R[key(i)]) / 1.1)) ** 3 : 0, shaking: l.move === 'shake' && on};
 };
 /** a ring of dust that rolls outward, with white burst lines, `t` seconds after something landed */
 const Puff: React.FC<{p: V3; t: number; s?: number; c?: string; lines?: boolean}> = ({p, t, s = 1, c = '#d8c4a4', lines = true}) => {
@@ -89,7 +91,7 @@ const Sign: React.FC<{kind: string; a: string; b: string}> = ({kind, a, b}) => {
 /** everything above, for the line being drawn; the group stands at the origin of the place */
 export const Alive: React.FC<{p: V3; f: number}> = ({p, f}) => {
   const i = lineNo(f), l = P.lines[i], n = placeNo(l.scene), pl = P.places[n], o = pl ? objOf(n) : null, t = f / 30, mv = moveAt(f), sign = signOf(i), dry = !['rain', 'snow'].some((k) => l.fx.includes(k)) && l.light !== 'storm', open = pl ? pl.kind === 'outdoors' : ['beach', 'sea', 'crash'].includes(l.scene), night = l.light === 'night' || (l.light === 'place' && pl?.sky === 'night');
-  const fx = [...new Set([...l.fx, ...(open && dry && !night ? ['birds'] : [])])], top: V3 = o ? [o.x, o.base + o.h * 0.94, OBJ.z] : [0, 1.0, -1.6], hit = l.sfx === 'impact' || l.sfx === 'boom' ? t - R[key(i)] - 0.05 : -1, land: V3 = o ? [o.x + o.p[0] + o.fall[0] * o.k, Math.max(0.02, o.base + o.p[1] + o.fall[1] * o.k), OBJ.z + o.p[2] + o.fall[2] * o.k + 0.12] : [0, 0, -1];
+  const fx = [...new Set([...P.lines.slice(runOf(i).a, i + 1).flatMap((q) => q.fx).slice(-4), ...l.fx, ...(open && dry && !night ? ['birds'] : [])])], top: V3 = o ? [o.x, o.base + o.h * 0.94, OBJ.z] : [0, 1.0, -1.6], hit = l.sfx === 'impact' || l.sfx === 'boom' ? t - R[key(i)] - 0.05 : -1, land: V3 = o ? [o.x + o.p[0] + o.fall[0] * o.k, Math.max(0.02, o.base + o.p[1] + o.fall[1] * o.k), OBJ.z + o.p[2] + o.fall[2] * o.k + 0.12] : [0, 0, -1];
   return <group position={p}>{fx.includes('birds') && open && <Birds t={t} />}{fx.filter((k) => AIR[k]).map((k) => <Air key={k} kind={k} t={t} />)}{fx.includes('fog') && <Fog t={t} />}
     {fx.includes('smoke') && <Plume p={open ? [1.3, 1.5, -3.6] : [top[0], top[1], top[2] - 0.1]} t={t} h={open ? 3 : 1.5} s={open ? 1.1 : 0.55} c="#5a5262" o={0.6} />}{fx.includes('steam') && <Plume p={top} t={t} h={0.9} s={0.34} c="#ffffff" o={0.5} n={9} drift={0.12} />}{fx.includes('sparks') && <Sparks p={o ? [o.focus[0][0], o.focus[0][1], o.focus[0][2]] : top} t={t} />}
     {l.scene !== 'sea' && l.who.some((q) => q.act === 'fall') && <Puff p={[0.1, 0.02, 0.4]} t={t - faintAt(i) - FAINT} s={1.3} />}

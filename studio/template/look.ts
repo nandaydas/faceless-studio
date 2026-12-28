@@ -29,7 +29,7 @@ const G8 = {ky: [0.0, 0.032, 0.12, 0.37, 0.74, 0.955, 1], sat: [0.62, 0.56, 0.42
 const graded = (sat: number[]) => ({...G8, sat: sat.map((v) => v * now.sat), tintM: [G8.tintM[0] + now.tint[0], G8.tintM[1] + now.tint[1]]});
 export const GRADE = {get indoor() { return graded([1.04, 1.02, 0.76]); }, get day() { return graded([0.84, 0.8, 0.62]); }, get golden() { return graded([0.84, 0.82, 0.62]); }};
 export const BLOOM = {threshold: 0.84, intensity: 0.42};
-export const DISSOLVE = 0;
+export const DISSOLVE = 10;
 export const HARD_CUTS: string[] = [];
 const adj = (fill: number, skyFill: string) => ({sun: 0.0, fill: fill * now.fill, rim: 0.0, skyFill: now.skyFill ?? skyFill, sunCol: '#ffffff'});
 export const LIGHT_ADJ = {get indoor() { return adj(0.34, '#6a5aa8'); }, get day() { return adj(0.8, '#8a86e0'); }, get golden() { return adj(0.6, '#a8a0e0'); }};

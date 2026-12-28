@@ -44,7 +44,7 @@ SW = sorted(glob.glob(OGA + 'swishes/swishes/*.wav')); DING = OGA + 'bell_ding1/
 DOWN = re.compile(r'\W*(drop|fall|fell|collaps|faint|toppl|tumbl|slip|trip|crash|down\b)', re.I)
 for i, l in enumerate(P['lines']):
     t = SHOT[f's{i + 1}']; end = SHOT.get(f's{i + 2}', last); k = l['sfx']; d = t + 0.35 * (end - t)   # d: when the main object starts to move, as in template/alive.tsx
-    if i: hit(SW[i % len(SW)], t - 0.05, -19)
+    if i: hit(SW[i % len(SW)], t - 0.2, -29 if P['lines'][i - 1]['scene'] == l['scene'] else -21)   # the camera flies on, or into the next place
     if l['move'] == 'drop': hit(KEN + 'impactMetal_medium_002.ogg', d + 0.42, -11); hit(KEN + 'impactMetal_light_001.ogg', d + 0.7, -21)
     if any(q['act'] == 'fall' for q in l['who']): w = [a for q, a, _ in WORDS if t - 0.01 <= a < end and DOWN.match(q)]; b = 0.8 + (max(t + 0.15, min(end - 1.1, w[0] - 0.32)) if w else t + 0.24 * (end - t)); boom(b, -14, 58, 0.5); hit(KEN + 'footstep_concrete_001.ogg', b, -13, r=0.7)   # a body hits the floor, as faintAt in template/alive.tsx
     if l['move'] == 'shake': rumble(d, -15, 1.8)

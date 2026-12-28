@@ -1,11 +1,11 @@
-// Camera: one take per line. Wide shows the place, medium the people, close the first face; angles alternate so cuts read as cuts.
+// Camera: one unbroken flight per place, like a drone. Every view of every line is a stop on it: wide shows the place, medium the people, close the first face, object the main thing.
 import {K, type Take, type Kick, type Whip, type Flash, type Props} from '../../hotel-tv/src/engine/camera/takes_api';
 import type {V3} from '../../hotel-tv/src/engine/core/clock';
 import {SHOT_REAL as R} from './timeline';
 import {HANG, SPACE, VAULT, SEA, BEACH} from './places';
-import {P, key, placeNo, ownAt, OBJ, showsObject, showsSign, SIGN, type Scene, type Line, type Cam} from './project';
+import {P, key, placeNo, ownAt, OBJ, showsObject, showsSign, SIGN, RUNS, type Scene, type Line, type Cam} from './project';
 import {objOf, objAt} from './obj';
-import {spotOf, cutAt, tall, isDown, flatIn, placeOf, headDown} from './stage';
+import {spotOf, cutAt, tall, isDown, flatIn, placeOf, headDown, crowd} from './stage';
 import {signSize} from './alive';
 import {signOf} from './project';
 const WIDE: Partial<Record<Scene, [V3, V3]>> = {beach: [[BEACH[0] + 0.45, 1.05, -0.8], [1.45, 1.2, 0.5]], sea: [[SEA[0] + 0.2, 1.5, -2.4], [2.0, 1.6, 0.8]], hall: [[VAULT[0], 1.9, -3.0], [1.6, 1.7, 0.6]], workshop: [[HANG[0] - 0.2, 1.95, -1.6], [1.15, 1.6, 0.6]], space: [[SPACE[0], 2.3, 0], [1.9, 2.2, 0.5]], crash: [[-0.1, 1.2, -0.9], [1.8, 1.25, 0.5]]};
@@ -15,20 +15,35 @@ const frame = (l: Line, cam: Cam, second = false): [V3, V3] => {
   if (showsObject(l, cam)) { const i = placeNo(l.scene), o = objOf(i)!; if (cam === 'detail') { const [c, r] = o.focus; return [objAt(i, c), [r * 1.1, r * 1.1, r * 0.4]]; } return [objAt(i, [o.x, o.base + o.h * 0.5, OBJ.z]), [Math.max(0.55, o.w * 0.46), Math.max(0.5, o.h * 0.56), 0.4]]; }
   const n = l.scene === 'space' ? 0 : Math.min(3, l.who.length); if (cam === 'wide' || cam === 'object' || cam === 'detail' || cam === 'sign' || !n) return (cam !== 'medium' && cam !== 'close') || l.scene !== 'space' ? wideOf(l.scene) : [[SPACE[0], 2.1, 0], [1.3, 1.5, 0.4]];
   if (l.scene !== 'sea' && l.who.some(isDown) && !(cam === 'close' && !isDown(l.who[0]))) {   // a body on the floor needs a low, wide frame
-    const on = flatIn(li, second), m = (spotOf(l.scene, 0)[0] + spotOf(l.scene, 1)[0]) / 2, flat = l.who.every((q) => q.act === 'lie' || (on && isDown(q)));
+    const on = flatIn(li, second), d = l.who.findIndex(isDown), m = (spotOf(l.scene, 0)[0] + spotOf(l.scene, 1)[0]) / 2, flat = l.who.every((q) => q.act === 'lie' || (on && isDown(q)));
     if (l.cover && cam === 'medium') return [[m + 0.15, 0.9, 0.3], [n > 2 ? 1.05 : 0.86, 0.95, 0.3]];   // the thumbnail fills its frame
-    return cam === 'close' && on ? [headDown(l, 0), [0.55, 0.45, 0.2]] : [[m, flat ? 0.5 : 0.95, 0.3], [1.2, flat ? 0.7 : 1.05, 0.3]];
+    return cam === 'close' && on ? [headDown(l, d), [0.55, 0.45, 0.2]] : (([a, b]) => [[(a + b) / 2, flat ? 0.5 : 0.95, 0.3], [(b - a) / 2, flat ? 0.7 : 1.05, 0.3]] as [V3, V3])([Math.min(m - 1.1, ...l.who.map((_, i) => placeOf(l, i)[0] - 0.48)), Math.max(m + 1.0, ...l.who.map((_, i) => placeOf(l, i)[0] + 0.48))]);
   }
-  const a = placeOf(l, 0), b = n > 1 && l.scene !== 'sea' ? spotOf(l.scene, 1) : a, y = l.scene === 'sea' ? 0.55 : a[1];
+  const a = placeOf(l, 0), b = n > 1 && l.scene !== 'sea' ? placeOf(l, 1) : a, X = l.scene === 'sea' ? [a[0]] : l.who.map((_, i) => placeOf(l, i)[0]), x0 = Math.min(...X), x1 = Math.max(...X), y = l.scene === 'sea' ? 0.55 : a[1];
   if (placeNo(l.scene) >= 0 && n === 1 && cam === 'medium') return [[a[0] + 0.36, 1.0, a[2]], [0.82, 1.0, 0.2]];   // leaves room for the main object beside one person
-  return cam === 'close' ? [[a[0], y + 1.32 * tall(l.who[0].c), a[2]], [0.5, 0.55, 0.2]] : [[(a[0] + b[0]) / 2, y + 1.0, a[2]], [0.55 + Math.abs(a[0] - b[0]) / 2, 1.0, 0.2]];
+  return cam === 'close' ? [[a[0], y + 1.32 * tall(l.who[0].c), a[2]], [0.5, 0.55, 0.2]] : [[(x0 + x1) / 2, y + 1.0, (a[2] + b[2]) / 2], [0.55 + Math.min(1.5, (x1 - x0) / 2), 1.0, 0.2]];
 };
-/** the views of a line in order: [name, camera, start]; a second view is a real cut inside the line */
-const VIEWS: [string, Line, Cam, number, number][] = P.lines.flatMap((l, i) => { const c = cutAt(i), one: [string, Line, Cam, number, number] = [key(i), l, l.cam, R[key(i)], i]; return c === Infinity ? [one] : [one, [key(i) + 'b', l, l.then as Cam, c, i]]; });
-/** zoom 1.2 frames 1.2x tighter */
-export const PROPS: Props = Object.fromEntries(VIEWS.map(([k, l, cam]) => { const [c, r] = frame(l, cam, k.endsWith('b')), down = l.scene !== 'sea' && l.who.some(isDown) && r[0] >= 1, z = down ? Math.min(1, l.zoom || 1) : l.zoom || 1;   // zooming in would cut off the hat or feet of someone on the floor
-  return [k, [c, [r[0] / z, r[1] / z, r[2] / z] as V3]]; }));
-export const TAKES: Take[] = VIEWS.map(([k, l, cam, at, i], n) => ({name: k, why: l.text.slice(0, 60), keys: [K(at, 'prop:' + k, 'MCU', showsSign(i, cam) ? (n % 2 ? 9 : 15) : cam === 'detail' ? (n % 2 ? 24 : -24) : n % 2 ? 7 : -8, l.scene === 'sea' && cam === 'wide' ? 9 : cam === 'object' ? 7 : cam === 'detail' ? (PROPS[k][0][1] < 0.9 ? 14 : -3) : n % 3 === 2 ? -2 : 3, cam === 'close' || showsObject(l, cam) ? 40 : cam === 'medium' ? 43 : 50, {sy: l.cover ? -0.3 : 0, push: cam === 'object' ? 1.12 : 1.07, arc: showsObject(l, cam) ? (n % 2 ? -14 : 14) : 0})]}));
+type View = {k: string; l: Line; cam: Cam; at: number; i: number; box: [V3, V3]};
+/** where the camera stops, in order: one or two views for each line */
+const VIEWS: View[] = P.lines.flatMap((l, i) => { const c = cutAt(i); return ([[key(i), l.cam, R[key(i)]], ...(c === Infinity ? [] : [[key(i) + 'b', l.then, c]])] as [string, Cam, number][]).map(([k, cam, at]) => {
+  const [p, r] = frame(l, cam, k.endsWith('b')), down = l.scene !== 'sea' && l.who.some(isDown) && r[0] >= 1, z = down ? Math.min(1, l.zoom || 1) : l.zoom || 1;   // zooming in would cut off the hat or feet of someone on the floor
+  return {k, l, cam, at, i, box: [p, [r[0] / z, r[1] / z, r[2] / z]] as [V3, V3]}; }); });
+/** how far to the side the camera flies out of a place, and into the next one from the other side */
+const FLY = 1.15, side = (v: View, d: number, w: number): [V3, V3] => [[v.box[0][0] + d * Math.min(1, v.box[1][0]), v.box[0][1], v.box[0][2]], [v.box[1][0] * w, v.box[1][1] * w, v.box[1][2]]];
+export const PROPS: Props = Object.fromEntries(VIEWS.flatMap((v) => [[v.k, v.box], [v.k + 'in', side(v, -FLY, 1.12)], [v.k + 'out', side(v, FLY, 1.05)]]));
+/** the angle from which nobody stands between the camera and the object: the wanted one when it is free */
+const clear = (v: View, want: number) => { const [p, r] = v.box, d = Math.max(r[0] / 0.17, r[1] / 0.3), gap = (az: number) => { const s = Math.sin((az * Math.PI) / 180), c = Math.cos((az * Math.PI) / 180); return Math.min(9, ...crowd(v.l).map((q) => { const x = q[0] - p[0], z = q[2] - p[2], u = x * s + z * c; return u > d + 0.3 ? 9 : Math.abs(x * c - z * s) - 0.42 - (r[0] * Math.max(0, d - u)) / d; })); };
+  const all = [want, -want, 0, want / 2, -want / 2, 30, -30]; return all.find((a) => gap(a) > 0) ?? all.reduce((a, b) => (gap(b) > gap(a) ? b : a)); };
+const stop = (v: View, at: number, k = v.k, o: object = {}) => { const {l, cam, i} = v, big = showsObject(l, cam), x = v.box[0][0] - (placeNo(l.scene) >= 0 ? ownAt(placeNo(l.scene))[0] : v.box[0][0]), flat = placeNo(l.scene) < 0;   // it swings round to look at people from the middle of the place
+  return K(at, 'prop:' + k, 'MCU', showsSign(i, cam) ? clear(v, 9) : cam === 'detail' ? clear(v, i % 2 ? 22 : -22) : big ? clear(v, i % 2 ? 7 : -7) : flat || Math.abs(x) < 0.3 ? (i % 2 ? 7 : -7) : Math.max(-13, Math.min(13, -x * 11)), l.scene === 'sea' && cam === 'wide' ? 9 : cam === 'object' ? 7 : cam === 'detail' ? (v.box[0][1] < 0.9 ? 14 : -3) : cam === 'wide' ? 5 : i % 3 === 2 ? -1 : 3, cam === 'close' || big ? 40 : cam === 'medium' ? 43 : 50, {sy: l.cover ? -0.3 : 0, push: big ? 1.06 : 1.05, arc: big ? (i % 2 ? -8 : 8) : 0, ...o}); };
+const far = (a: View, b: View) => Math.hypot(a.box[0][0] - b.box[0][0], a.box[0][1] - b.box[0][1], a.box[1][0] - b.box[1][0]);
+export const TAKES: Take[] = RUNS.map((r, n) => {
+  const V = VIEWS.filter((v) => v.i >= r.a && v.i <= r.b).filter((v, j, all) => !j || far(all[j - 1], v) > 0.12), first = V[0], last = V[V.length - 1], t1 = n + 1 < RUNS.length ? R[key(RUNS[n + 1].a)] : Infinity, plain = P.lines[r.a].cover || P.lines[r.a].scene === 'space';
+  const keys = [plain || !n ? stop(first, first.at) : stop(first, first.at, first.k + 'in', {settle: [0, 0.01], push: 1, arc: 0})]; if (!plain && n) keys.push(stop(first, first.at + 0.02, first.k, {move: 'dolly', lead: 0, dur: 0.95}));
+  V.slice(1).forEach((v, j) => { const room = (V[j + 2]?.at ?? t1) - v.at, w = Math.min(1.5, 0.95 + 0.22 * far(V[j], v), Math.max(0.6, room * 0.8), 9); keys.push(stop(v, v.at, v.k, {move: 'arc', lead: Math.min(0.3, w * 0.3), dur: w})); });
+  if (!plain && t1 < Infinity && t1 - last.at > 1.5) keys.push(stop(last, t1 - 0.5, last.k + 'out', {move: 'dolly', lead: 0, dur: 0.75, push: 1, arc: 0}));   // still flying when the next place blends in
+  return {name: key(r.a), why: P.lines[r.a].text.slice(0, 60), keys};
+});
 export const KICKS: Kick[] = P.lines.flatMap((l, i) => (l.sfx === 'boom' || l.sfx === 'impact' ? [{t: R[key(i)] + 0.05, a: 1.1, z: 0.03}] : []));
 export const WHIPS: Whip[] = [];
 export const FLASHES: Flash[] = [];

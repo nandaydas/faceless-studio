@@ -193,7 +193,7 @@ export const Video: React.FC = () => {
   return (<AbsoluteFill style={{backgroundColor: '#000'}}>
     {voice && AUDIO.voice && <Audio src={staticFile(AUDIO.voice)} />}
     {sound && AUDIO.bed && <Audio src={staticFile(AUDIO.bed)} />}
-    {dz && <Inner key="out" f={warp((dz.cf - 1) / 30) * 30} rt={(dz.cf - 1) / 30} width={width} height={height} bare />}
+    {dz && <Inner key="out" f={warp((dz.cf - 1) / 30) * 30} rt={(dz.cf - 1) / 30} width={width} height={height} bare on={f - dz.cf + 1} />}
     <Inner key="cur" f={warp(f / 30) * 30} rt={f / 30} width={width} height={height} fade={dz ? dz.a : 1} />
   </AbsoluteFill>);
 };
@@ -205,8 +205,10 @@ const dissolveAt = (f: number) => { for (const cf of CUTS) { const d = f - cf; i
 /** ThreeCanvas only advances on a frame change; redraw when the set data swaps (async assets loaded mid-frame) */
 const Redraw: React.FC<{dep: unknown; f: number}> = ({dep, f}) => { const {advance} = useThree(), lf = React.useRef(f); useEffect(() => { if (lf.current !== f) { lf.current = f; return; } advance(performance.now()); }, [dep, advance]); return null; };   // same frame + new data only
 // REMOTION_FLAT=1 leaves the 3D scene out, only to test the rest on a computer without a graphics card (GitHub's)
-const Inner: React.FC<{f: number; rt: number; width: number; height: number; bare?: boolean; fade?: number}> = ({f, rt, width, height, bare, fade = 1}) => {
-  const d = useSetData(), st = stage(f), cc = camAt(rt), cam = cc.p, k = moodAt(f), fl = flashAt(rt), vel = velocities(f, st);
+/** the last camera of a shot flies on `n` frames at the speed it had, so a blend never shows it stopping */
+const glide = (c: Cam, b: Cam | null, n: number): Cam => (b ? {...c, p: c.p.clone().addScaledVector(c.p.clone().sub(b.p), n), l: c.l.clone().addScaledVector(c.l.clone().sub(b.l), n)} : c);
+const Inner: React.FC<{f: number; rt: number; width: number; height: number; bare?: boolean; fade?: number; on?: number}> = ({f, rt, width, height, bare, fade = 1, on = 0}) => {
+  const d = useSetData(), st = stage(f), cc = glide(camAt(rt), on ? camAt(rt - 1 / 30) : null, on), cam = cc.p, k = moodAt(f), fl = flashAt(rt), vel = velocities(f, st);
   const tod = todAt(f), FG = LOOK_FOG[tod];   // LOOK
   setCharTint(new THREE.Color(LOOK_CHAR_TINT[tod]).lerp(new THREE.Color('#a3aedb'), k));
   { const sh = shotAt(f), sw = st.extra.includes('sunsweep') ? (sh.t - 0.5) * 2 : 0; setFaceLight(tod, k, sunOffset(LOOK_LIGHT[tod].sunOff, sw)); }   // engine v2
