@@ -127,7 +127,8 @@ export function check(step = 2, from = 0, to = TOTAL, v2 = false) {
         const pts = [r.top, r.chin, r.cheekL, r.cheekR].map(P), nin = pts.filter((n) => isIn(n)).length;
         const still = !vel[j] || Math.hypot(vel[j]!.x, vel[j]!.z) < 0.004;   // walkers entering / leaving the frame are fine
         if (still && nin > 0 && nin < 4 && dz < subjD * 1.6) add('EDGE', `${o.who} face cut by the frame edge`);
-        if (dz < subjD - 0.3 && !(o.bg && dz > 8)) { const ys = [r.top, r.feet].map(P), xs = [r.cheekL, r.cheekR].map(P); const x0 = Math.max(-1, Math.min(xs[0].x, xs[1].x)), x1 = Math.min(1, Math.max(xs[0].x, xs[1].x)), y0 = Math.max(-1, ys[1].y), y1 = Math.min(1, ys[0].y);
+        if (dz < subjD - 0.3 && !(o.bg && dz > 8) && !o.down && o.act !== 'fall') {   // someone toppling past the others is the action, not a blocker
+          const ys = [r.top, r.feet].map(P), xs = [r.cheekL, r.cheekR].map(P); const x0 = Math.max(-1, Math.min(xs[0].x, xs[1].x)), x1 = Math.min(1, Math.max(xs[0].x, xs[1].x)), y0 = Math.max(-1, ys[1].y), y1 = Math.min(1, ys[0].y);
           const area = Math.max(0, x1 - x0) * Math.max(0, y1 - y0) / 4, an = P(c.anchor), covers = an.x > x0 && an.x < x1 && an.y > y0 && an.y < y1;
           if (area > 0.12 && covers) add('FGBLOCK', `${o.who} in the foreground covers the subject (${(area * 100).toFixed(0)}% of the frame)`); } }); }
     // group / prop framing: bbox of the subject should fill a sensible part of the frame and be roughly centred

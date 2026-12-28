@@ -25,7 +25,8 @@ const frame = (l: Line, cam: Cam, second = false): [V3, V3] => {
 /** the views of a line in order: [name, camera, start]; a second view is a real cut inside the line */
 const VIEWS: [string, Line, Cam, number, number][] = P.lines.flatMap((l, i) => { const c = cutAt(i), one: [string, Line, Cam, number, number] = [key(i), l, l.cam, R[key(i)], i]; return c === Infinity ? [one] : [one, [key(i) + 'b', l, l.then as Cam, c, i]]; });
 /** zoom 1.2 frames 1.2x tighter */
-export const PROPS: Props = Object.fromEntries(VIEWS.map(([k, l, cam]) => { const [c, r] = frame(l, cam, k.endsWith('b')), z = l.zoom || 1; return [k, [c, [r[0] / z, r[1] / z, r[2] / z] as V3]]; }));
+export const PROPS: Props = Object.fromEntries(VIEWS.map(([k, l, cam]) => { const [c, r] = frame(l, cam, k.endsWith('b')), down = l.scene !== 'sea' && l.who.some(isDown) && r[0] >= 1, z = down ? Math.min(1, l.zoom || 1) : l.zoom || 1;   // zooming in would cut off the hat or feet of someone on the floor
+  return [k, [c, [r[0] / z, r[1] / z, r[2] / z] as V3]]; }));
 export const TAKES: Take[] = VIEWS.map(([k, l, cam, at, i], n) => ({name: k, why: l.text.slice(0, 60), keys: [K(at, 'prop:' + k, 'MCU', showsSign(i, cam) ? (n % 2 ? 9 : 15) : cam === 'detail' ? (n % 2 ? 24 : -24) : n % 2 ? 7 : -8, l.scene === 'sea' && cam === 'wide' ? 9 : cam === 'object' ? 7 : cam === 'detail' ? (PROPS[k][0][1] < 0.9 ? 14 : -3) : n % 3 === 2 ? -2 : 3, cam === 'close' || showsObject(l, cam) ? 40 : cam === 'medium' ? 43 : 50, {push: cam === 'object' ? 1.12 : 1.07, arc: showsObject(l, cam) ? (n % 2 ? -14 : 14) : 0})]}));
 export const KICKS: Kick[] = P.lines.flatMap((l, i) => (l.sfx === 'boom' || l.sfx === 'impact' ? [{t: R[key(i)] + 0.05, a: 1.1, z: 0.03}] : []));
 export const WHIPS: Whip[] = [];
