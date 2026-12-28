@@ -212,7 +212,7 @@ const Inner: React.FC<{f: number; rt: number; width: number; height: number; bar
   const tod = todAt(f), FG = LOOK_FOG[tod];   // LOOK
   setCharTint(new THREE.Color(LOOK_CHAR_TINT[tod]).lerp(new THREE.Color('#a3aedb'), k));
   { const sh = shotAt(f), sw = st.extra.includes('sunsweep') ? (sh.t - 0.5) * 2 : 0; setFaceLight(tod, k, sunOffset(LOOK_LIGHT[tod].sunOff, sw)); }   // engine v2
-  { const cl0 = (STORY_LOOK as any).CHAR_LIGHT?.(f, cam); if (cl0) (RIG as any).setCharLight?.(cl0); }   // 12 v2: story lamps for lit cut-outs (lite rig only)
+  { const cl0 = (STORY_LOOK as any).CHAR_LIGHT?.(f, cam, cc); if (cl0) (RIG as any).setCharLight?.(cl0); }   // 12 v2: story lamps for lit cut-outs (lite rig only)
   const bg = new THREE.Color(LOOK_BG[tod]).lerp(new THREE.Color('#1a2350'), k), fogC = new THREE.Color(FG.color).lerp(new THREE.Color('#1a2350'), k);
   return (
     <AbsoluteFill style={{backgroundColor: fade < 1 ? 'transparent' : '#000'}}>

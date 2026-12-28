@@ -186,10 +186,12 @@ export function takeState(rt: number) {
   const moving = j > 0 && rt < tk.ks[j].te, u = moving ? (rt - tk.ks[j].ts) / Math.max(1e-3, tk.ks[j].te - tk.ks[j].ts) : 1;
   return {tk, j, moving, u};
 }
+/** fly: when the camera reaches key j and when it leaves it again */
+const stayOf = (tk: (typeof TK)[number], j: number): [number, number] => { const last = j === tk.ks.length - 1, b = last ? Math.min(tk.t1, END_REAL) : tk.ks[j + 1].ts, a = Math.min(tk.ks[j].te, b), stay = b - a; return stay > 0.7 ? [a, last ? b : a + 0.6 * stay] : [a + stay / 2, a + stay / 2]; };
 /** current setup (checker / tools): during a move the key it is travelling to (flagged moving) */
 export function setupAt(rt: number) {
   const {tk, j, moving} = takeState(rt), k = tk.ks[j];
-  return {shot: tk.name, k: j, s: k.s, t0: k.ts, t1: j + 1 < tk.ks.length ? tk.ks[j + 1].ts : tk.t1, moving};
+  return {shot: tk.name, k: j, s: k.s, t0: k.ts, t1: j + 1 < tk.ks.length ? tk.ks[j + 1].ts : tk.t1, moving: moving || (!!tk.fly && rt > stayOf(tk, j)[1] && j < tk.ks.length - 1)};
 }
 /** hard cuts (take starts) and in-take whips (hidden edits), real seconds */
 export const CUTS = TK.slice(1).map((t) => t.t0);
@@ -246,9 +248,20 @@ function heldAt(tk: (typeof TK)[number], j: number, rt: number): Solved {
 }
 const angLerp = (a: number, b: number, e: number) => { let d = ((b - a) % 360 + 540) % 360 - 180; return a + d * e; };
 const dirOf = (az: number, el: number) => basis(az, el).fwd;
+// fly: aim point, angles, distance and lens of every key, joined by one curve. Each key is reached as planned; the camera leaves it early and slowly instead of resting there
+const CURVES = new Map<string, {ts: number[]; v: number[][]}>();
+const curveOf = (tk: (typeof TK)[number]) => { let c = CURVES.get(tk.name); if (c) return c; CURVES.set(tk.name, c = {ts: [], v: []});
+  tk.ks.forEach((_, j) => {
+    for (const t of new Set(stayOf(tk, j))) { if (c!.ts.length && t < c!.ts[c!.ts.length - 1] + 0.03) continue; const h = heldAt(tk, j, t), last = c!.v[c!.v.length - 1]; c!.ts.push(t); c!.v.push([h.anchor.x, h.anchor.y, h.anchor.z, last ? angLerp(last[3], h.az, 1) : h.az, h.el, Math.log(h.p.distanceTo(h.anchor)), h.fov]); } });
+  return c; };
+/** a curve through all points that never swings past one */
+const through = (ts: number[], v: (i: number) => number, t: number) => { const n = ts.length; if (n < 2 || t <= ts[0]) return v(0); if (t >= ts[n - 1]) return v(n - 1); const d = (i: number) => (v(i + 1) - v(i)) / (ts[i + 1] - ts[i]), m = (i: number) => { if (i === 0) return d(0) * 0.6; if (i === n - 1) return d(n - 2) * 0.4; const a = d(i - 1), b = d(i); return a * b <= 0 ? 0 : (2 * a * b) / (a + b); };
+  let i = 0; while (ts[i + 1] < t) i++; const h = ts[i + 1] - ts[i], u = (t - ts[i]) / h, u2 = u * u, u3 = u2 * u; return v(i) * (2 * u3 - 3 * u2 + 1) + m(i) * h * (u3 - 2 * u2 + u) + v(i + 1) * (3 * u2 - 2 * u3) + m(i + 1) * h * (u3 - u2); };
 /** the camera of a take at real time rt (before operator smoothing) */
 function solvedAt(rt: number): Solved & {u: number; moving: boolean; move?: Move; j: number} {
   const {tk, j, moving, u} = takeState(rt);
+  if (tk.path) { const c = tk.path(rt), p = V(...c.p), anchor = V(...c.l), fwd = anchor.clone().sub(p).normalize(); return {p, fwd, fov: c.fov, anchor, az: Math.atan2(-fwd.x, -fwd.z) / D2R, el: Math.asin(-fwd.y) / D2R, u: 1, moving: false, j}; }
+  if (tk.fly) { const c = curveOf(tk), g = (k: number) => through(c.ts, (i) => c.v[i][k], rt), anchor = V(g(0), g(1), g(2)), az = g(3), el = g(4), fwd = dirOf(az, el); return {p: anchor.clone().addScaledVector(fwd, -Math.exp(g(5))), fwd, fov: g(6), anchor, az, el, u, moving, j}; }
   const B = heldAt(tk, j, rt);
   if (!moving) return {...B, u: 1, moving, j};
   const A = heldAt(tk, j - 1, rt), s = tk.ks[j].s, mv = s.move ?? 'arc', e = easeF('ref', u);

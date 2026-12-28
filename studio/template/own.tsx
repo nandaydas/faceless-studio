@@ -10,18 +10,19 @@ import {avgOf, convertScene, groundCenter} from './ph';
 import {farSky} from './art';
 import {at, rb, merge, cyl, drape, Me, HP, plane, ball, std, lit, cloth, Glow, Point, Key, Box, Motes, type Geo} from './geo';
 import {Env, Flare, Glass, Mirror} from './shine';
-import {P, ownAt, OBJ, type Place, type Part} from './project';
+import {P, ownAt, placeNo, OBJ, type Place, type Part} from './project';
 import {objOf, boxUV, type Layer} from './obj';
 import {skinned, type Skin} from './skins';
-import {moveAt} from './alive';
+import {moveAt, shiftAt} from './alive';
+import {Land, landTex, landMod} from './land';
 import ITEMS from './items.json';
 
 type Tx = {map: THREE.Texture; nor: THREE.Texture; avg: THREE.Color};
 type Kit = {tex: Record<string, Tx>; mod: Record<string, THREE.Object3D>};
 const load = async (): Promise<Kit> => {   // only what this video's places use
   const tl = new THREE.TextureLoader(), gl = new GLTFLoader(), names = <T,>(a: T[]) => [...new Set(a)];
-  const tex = await Promise.all(names(P.places.flatMap((p) => [p.wall, p.floor, ...(p.back === 'houses' || p.back === 'hall' ? ['clay_roof_tiles_02'] : [])])).map(async (n) => { const [map, nor] = await Promise.all(['diff', 'nor'].map((k) => tl.loadAsync(staticFile(`polyhaven/tex/${n}_${k}.jpg`)))); map.colorSpace = THREE.SRGBColorSpace; for (const t of [map, nor]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; } return [n, {map, nor, avg: avgOf(map.image as CanvasImageSource)}] as const; }));
-  const mod = await Promise.all(names(P.places.flatMap((p) => p.items.map((i) => i.what))).map(async (n) => { const g = await gl.loadAsync(staticFile(`polyhaven/models/${n}/${n}.gltf`)); g.scene.traverse((o) => { const q = (o as THREE.Mesh).material as THREE.Material | undefined; if (!q || !/glass|flame|bulb/.test(q.name)) return; if (/lamp|lantern|Chandelier/.test(n)) o.name += '_glass'; else o.visible = false; });   // lamps glow; a clock or stove shows what is behind its glass
+  const tex = await Promise.all(names(P.places.flatMap((p) => [p.wall, p.floor, ...landTex(p), ...(p.back === 'houses' || p.back === 'hall' ? ['clay_roof_tiles_02'] : [])])).map(async (n) => { const [map, nor] = await Promise.all(['diff', 'nor'].map((k) => tl.loadAsync(staticFile(`polyhaven/tex/${n}_${k}.jpg`)))); map.colorSpace = THREE.SRGBColorSpace; for (const t of [map, nor]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; } return [n, {map, nor, avg: avgOf(map.image as CanvasImageSource)}] as const; }));
+  const mod = await Promise.all(names(P.places.flatMap((p) => [...p.items.map((i) => i.what), ...landMod(p)])).map(async (n) => { const g = await gl.loadAsync(staticFile(`polyhaven/models/${n}/${n}.gltf`)); g.scene.traverse((o) => { const q = (o as THREE.Mesh).material as THREE.Material | undefined; if (!q || !/glass|flame|bulb/.test(q.name)) return; if (/lamp|lantern|Chandelier/.test(n)) o.name += '_glass'; else o.visible = false; });   // lamps glow; a clock or stove shows what is behind its glass
     convertScene(g.scene, 0.17, 1.8);
     g.scene.traverse((o) => { const q = (o as THREE.Mesh).material as THREE.MeshToonMaterial | undefined; if (!q?.map?.image || !q.color) return; const a = avgOf(q.map.image as CanvasImageSource), y = 0.2126 * a.r + 0.7152 * a.g + 0.0722 * a.b; if (y > 0.3) q.color.multiplyScalar(0.3 / y); });   // white paint and paper
     return [n, groundCenter(g.scene)] as const; }));
@@ -84,23 +85,29 @@ const Item: React.FC<{kit: Kit; what: string; spot: string; b: ReturnType<typeof
   return <>{kind === 'small' && <group position={[q[0], 0, q[2]]} rotation={[0, ry, 0]}><Box m={b.m.trim} p={[0, 0.75, 0]} s={[wide * 1.6, 0.06, 0.56]} />{[-1, 1].flatMap((s) => [-1, 1].map((u) => <Box key={s + ' ' + u} m={b.m.dark} p={[s * wide * 0.7, 0.36, u * 0.22]} s={[0.06, 0.72, 0.06]} />))}</group>}<primitive object={o} position={[q[0], y, q[2]]} scale={k} rotation={[0, ry, 0]} /></>;
 };
 export const Own: React.FC<{kit: Kit; i: number; f: number}> = ({kit, i, f}) => {
-  const p = P.places[i]; let b = BUILT.get(i); if (!b) BUILT.set(i, b = build(p, kit, i)); const {m, inside, obj} = b, t = f / 30, day = p.sky === 'day' || p.sky === 'overcast', K = {day: '#fff0d8', overcast: '#e4ecf4', sunset: '#ffc890', night: '#c4d0ff'}[p.sky];
+  const p = P.places[i]; let b = BUILT.get(i); if (!b) BUILT.set(i, b = build(p, kit, i)); const {m, inside, obj} = b, t = f / 30, day = p.sky === 'day' || p.sky === 'overcast', land = !inside && p.land !== 'none', K = {day: '#fff0d8', overcast: '#e4ecf4', sunset: '#ffc890', night: '#c4d0ff'}[p.sky];
   (b.sky as THREE.MeshBasicMaterial).color.set(now.sky).multiplyScalar(now.skyK ?? 1);
   const mv = moveAt(f), loose = p.object?.loose ?? p.object?.focus, hung = p.items.some((q) => q.spot === 'ceiling');
   return <group position={ownAt(i)}><Env a={p.lamp} b={day ? '#a8d4ff' : '#7a8cff'} c="#fff0dc" k={0.6} />
-    {inside ? <><Box m={m.floor} p={[0, -0.1, 3.8]} s={[8, 0.2, 15]} cast={false} /><Mirror p={[0, 0.006, 0.4]} s={[6.4, 6.6]} k={0.28} blur={0.016} /><Box m={m.wall} p={[0, 1.7, -3.3]} s={[7, 3.6, 0.2]} />{[-1, 1].map((s) => <Box key={s} m={m.side} p={[s * 3.4, 1.7, 3.8]} s={[0.2, 3.6, 15]} />)}<Box m={m.ceil} p={[0, 3.55, 0]} s={[7, 0.1, 7]} cast={false} /></>
+    {land ? <Land p={p} scene={P.lines.find((l) => placeNo(l.scene) === i)!.scene} kit={kit} f={f} /> : inside ? <><Box m={m.floor} p={[0, -0.1, 3.8]} s={[8, 0.2, 15]} cast={false} /><Mirror p={[0, 0.006, 0.4]} s={[6.4, 6.6]} k={0.28} blur={0.016} /><Box m={m.wall} p={[0, 1.7, -3.3]} s={[7, 3.6, 0.2]} />{[-1, 1].map((s) => <Box key={s} m={m.side} p={[s * 3.4, 1.7, 3.8]} s={[0.2, 3.6, 15]} />)}<Box m={m.ceil} p={[0, 3.55, 0]} s={[7, 0.1, 7]} cast={false} /></>
       : <><Box m={m.floor} p={[0, -0.1, 0]} s={[34, 0.2, 34]} cast={false} /><Me g={plane} m={b.sky} p={[0, 5.4, -16]} s={[40, 20, 1]} cast={false} /></>}
     {b.trim && <Me g={b.trim} m={m.trim} />}{b.dark && <Me g={b.dark} m={m.dark} />}{b.wallG && <Me g={b.wallG} m={m.wall} />}{b.roofG && m.roof && <Me g={b.roofG} m={m.roof} />}{b.win && <Me g={b.win} m={m.win} cast={false} />}{b.stone && <Me g={b.stone} m={m.stand} />}{b.fit && <Me g={b.fit} m={m.brass} />}{b.red && <Me g={b.red} m={m.rug} />}{b.gold && <><Me g={b.gold} m={m.brass} />{[-1.55, 1.55].map((x) => <React.Fragment key={x}><Glow p={[x, 1.85, -2.0]} s={[1.5, 1.6]} c="#ff9a40" o={0.4 + 0.06 * Math.sin(t * 9 + x)} /><Point p={[x, 2.0, -1.8]} i={6} c="#ff9a40" d={4} /></React.Fragment>)}</>}{b.books.map((g, n) => g && <Me key={n} g={g} m={m.books[n]} />)}
     {inside && p.back === 'window' && <><Me g={plane} m={b.sky} p={[0, 1.95, -3.18]} s={[1.5, 1.7, 1]} cast={false} /><Glass p={[0, 1.95, -3.1]} s={[1.46, 1.66]} /><Glow p={[0, 1.95, -2.9]} s={[3.4, 3.4]} c={K} o={p.sky === 'night' ? 0.12 : 0.3} /></>}
     {b.folds && [-1.45, 1.45].map((x) => <Me key={x} g={b!.folds!} m={m.cloth} p={[x, 1.72, -3.0]} s={[1.05, 1, 1]} />)}
     {p.items.map((q, n) => <Item key={n} kit={kit} what={q.what} spot={q.spot} b={b!} />)}
-    {obj && <group position={[obj.x, 0, OBJ.z]}>{obj.base > 0 && <><Me g={BUV} m={m.stand} s={[Math.max(0.34, obj.w * 0.42), obj.base, Math.max(0.34, obj.w * 0.42)]} /></>}<group position={[mv.x, obj.base + mv.y, 0]} rotation={[0, mv.ry, mv.rz]}><group position={obj.p} scale={obj.k}>{obj.geos.map(({g, part, turns}, n) => turns.map((a) => <Me key={n + ' ' + a} g={g} m={b!.looks[n]} r={[0, a, 0]} p={part === loose && a === 0 ? (obj.drop.map((d, j) => d * (j === 2 ? Math.sqrt(mv.fell) : mv.fell)) as V3) : undefined} />))}</group></group><Point p={[-0.9, obj.base + obj.h * 0.8 + 0.3, 1.5]} i={5} c="#fff0d8" d={3.6} />{b.fire && <Point p={[0, obj.base + obj.h * 0.6, 1.1]} i={9 + Math.sin(t * 7)} c={b.fire} d={5} />}</group>}
+    {obj && <group position={[obj.x, 0, OBJ.z]}>{obj.base > 0 && <><Me g={BUV} m={m.stand} s={[Math.max(0.34, obj.w * 0.42), obj.base, Math.max(0.34, obj.w * 0.42)]} /></>}<group position={[mv.x, obj.base + mv.y, 0]} rotation={[0, mv.ry, mv.rz]}><group position={obj.p} scale={obj.k}>{obj.geos.map(({g, part, turns}, n) => turns.map((a) => <Part key={n + ' ' + a} g={g} m={b!.looks[n]} a={a} s={shiftAt(f, i, part)} p={part === loose && a === 0 ? (obj.drop.map((d, j) => d * (j === 2 ? Math.sqrt(mv.fell) : mv.fell)) as V3) : undefined} />))}</group></group><Point p={[-0.9, obj.base + obj.h * 0.8 + 0.3, 1.5]} i={5} c="#fff0d8" d={3.6} />{b.fire && <Point p={[0, obj.base + obj.h * 0.6, 1.1]} i={9 + Math.sin(t * 7)} c={b.fire} d={5} />}</group>}
     {inside && !hung && [-1.3, 1.3].map((x) => <React.Fragment key={x}><Box m={m.dark} p={[x, 3.15, -1.5]} s={[0.025, 0.7, 0.025]} /><Me g={SHADE} m={m.brass} p={[x, 2.84, -1.5]} /><Me g={ball} m={m.lamp} p={[x, 2.74, -1.5]} s={0.1} cast={false} /><Flare p={[x, 2.74, -1.35]} s={1.2} c={p.lamp} o={0.45} /><Point p={[x, 2.6, -1.3]} i={8} c={p.lamp} d={6} /></React.Fragment>)}
     {inside && hung && <><Flare p={[0, 2.6, -1.7]} s={1.3} c={p.lamp} o={0.28} /><Point p={[0, 2.5, -1.5]} i={11} c={p.lamp} d={7} /></>}{!inside && b.win && !day && <Point p={[0, 1.6, -3.2]} i={16} c="#ffc070" d={6} />}
     {inside && <Point p={[0, 2.6, 5.6]} i={34} c="#fff0dc" d={7} />}
     <Motes p={[0, 0.2, -1]} s={[6, 3.4, 4]} n={34} c={p.lamp} size={0.032} f={f} up={0.05} o={0.45 + 0.05 * Math.sin(t)} />
-    <Key p={[-2.7, inside ? 3.1 : 5.4, inside ? 4.4 : 4.8]} to={[0.1, 1.0, -1.4]} i={(inside ? 74 : 86) * (p.sky === 'night' && !inside ? 0.85 : 1)} c={inside ? '#fff0dc' : K} /><Point p={[3.0, 2.6, 1.4]} i={15} c={day ? '#a8d4ff' : '#8a9cff'} d={8} />
+    {!land && <Key p={[-2.7, inside ? 3.1 : 5.4, inside ? 4.4 : 4.8]} to={[0.1, 1.0, -1.4]} i={(inside ? 74 : 86) * (p.sky === 'night' && !inside ? 0.85 : 1)} c={inside ? '#fff0dc' : K} />}<Point p={[3.0, 2.6, 1.4]} i={15} c={day ? '#a8d4ff' : '#8a9cff'} d={8} />
   </group>;
 };
+/** one part of the main object where the story has moved it by now */
+const HOT = new THREE.Color('#ff5a1c');
+const Part: React.FC<{g: Geo; m: THREE.Material; a: number; s: ReturnType<typeof shiftAt>; p?: V3}> = ({g, m, a, s, p}) => {
+  const c = useMemo(() => { if (!s) return null; g.computeBoundingBox(); const q = g.boundingBox!, m = q.getCenter(new THREE.Vector3()), h = s.hinge; return [h === 'left' ? q.min.x : h === 'right' ? q.max.x : m.x, h === 'bottom' ? q.min.y : h === 'top' ? q.max.y : m.y, m.z] as V3; }, [g, s?.hinge, !s]), hot = useMemo(() => (s?.warms ? m.clone() as THREE.MeshPhysicalMaterial : null), [m, !!s?.warms]);
+  if (!s || !c) return <Me g={g} m={m} r={[0, a, 0]} p={p} />; if (hot?.emissive) { hot.emissive.copy(HOT); hot.emissiveIntensity = 0.9 * s.heat; }
+  return <group rotation={[0, a, 0]} position={p}><group position={[c[0] + s.x, c[1] + s.y, c[2] + s.z]} rotation={[s.rx * HP / 90, s.ry * HP / 90, s.rz * HP / 90]} scale={s.size}><Me g={g} m={hot ?? m} p={[-c[0], -c[1], -c[2]]} /></group></group>; };
 const BASE = new THREE.LatheGeometry([[0, 0], [1.16, 0], [1.16, 0.07], [1.1, 0.1], [1.12, 0.14], [1.0, 0.2], [0.94, 0.26], [0.92, 0.3], [0.92, 0.74], [0.95, 0.78], [1.04, 0.83], [1.02, 0.87], [1.1, 0.91], [1.1, 1], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y)), 56), BUV = (() => { const u = BASE.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 5, u.getY(i) * 2.4); return BASE; })(), SHADE = new THREE.CylinderGeometry(0.06, 0.24, 0.2, 28, 1, true);
 SHADE.computeVertexNormals();

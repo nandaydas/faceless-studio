@@ -1,6 +1,6 @@
 // Light moods: one choice per line in the app changes the lamps, the sky, the people and the colour grade of any place.
 import * as THREE from 'three';
-import {P, lineOf, placeNo, runOf, type Line} from './project';
+import {P, lineOf, placeNo, runOf, landOf, type Line} from './project';
 import {shotAt, ease} from './clock14';
 type C3 = [number, number, number];
 /** key = main lamp [strength, colour, how much of it], pt = small lamps, env = reflections, fill = soft light, sky = backdrop tint (skyK brightens it), glow = haze and flares; face / side / back = the people */
@@ -20,11 +20,20 @@ export const lightAt = (f: number): Mood => {
   const s = shotAt(f), l = lineOf(s.name), i = P.lines.indexOf(l), u = s.lf / 30, b = moodOf(l), p = P.lines[i - 1]; if (u >= 1 || i === runOf(i).a || p.light === l.light) return b;
   const a = {skyK: 1, ...moodOf(p)}, c: Mood = {skyK: 1, ...b}; return Object.fromEntries(Object.keys(c).map((k) => [k, mix((a as any)[k] ?? (c as any)[k], (c as any)[k], ease(u))])) as Mood;
 };
+/** a value of the line, changing softly in the same way as the light */
+export const blendAt = <T extends object>(f: number, of: (l: Line) => T): T => { const s = shotAt(f), l = lineOf(s.name), i = P.lines.indexOf(l), u = s.lf / 30, p = P.lines[i - 1]; return u >= 1 || i === runOf(i).a || p.light === l.light ? of(l) : mixAll(of(p), of(l), ease(u)); };
+const mixAll = <T extends object>(a: T, b: T, u: number) => Object.fromEntries(Object.keys(b).map((k) => [k, mix((a as any)[k], (b as any)[k], u)])) as T;
 const moodOf = (l: Line): Mood => {
   const m = MOODS[l.light] ?? PLACE; if (P.places[placeNo(l.scene)]?.sky !== l.light) return m;
   return {...m, key: [(1 + m.key[0]) / 2, m.key[1], m.key[2] * 0.6], sky: '#ffffff', skyK: 1, face: m.face.map((v) => (1 + v) / 2) as C3};   // the sky is painted for this hour already
 };
 /** the mood of the frame being drawn; look.ts sets it before the set renders */
 export let now: Mood = PLACE;
-export const setLight = (f: number) => (now = lightAt(f));
+/** the camera of the frame being drawn: where it is, what it looks at and how far that is */
+export type Eye = {p: C3; aim: C3; focus: number};
+export let eye: Eye = {p: [0, 1, 5], aim: [0, 1, 0], focus: 5};
+/** true while the place has real land: land.tsx brings its own sun, sky and haze */
+export let onLand = false;
+type Cam = {p: THREE.Vector3; anchor: THREE.Vector3; focus: number};
+export const setLight = (f: number, c: Cam) => { eye = {p: c.p.toArray(), aim: c.anchor.toArray(), focus: c.focus}; onLand = !!landOf(lineOf(shotAt(f).name)); return (now = lightAt(f)); };
 export const lampCol = (c: string) => new THREE.Color(c).lerp(new THREE.Color(now.key[1]), now.key[2]);

@@ -50,7 +50,8 @@ for (const g of out) { const k = `${g.kind} ${g.key}`; if (!groups.has(k)) group
 let hard = 0, soft = 0, wv = 0;
 const lines: string[] = [];
 for (const [k, l] of groups) {
-  const g = l[0], isHard = HARD.includes(g.kind), w = isHard && waived(g);
+  const g = l[0], isHard = HARD.includes(g.kind) && !(g.kind === 'FGBLOCK' && l.length < 3),   // framing looks at every 2nd frame: under 5 frames is the camera flying past somebody, as with OCCL
+     w = isHard && waived(g);
   if (isHard && !w) hard += l.length; else if (w) wv += l.length; else soft += l.length;
   lines.push(`${isHard ? (w ? 'WAIVED' : 'FAIL  ') : 'warn  '} ${k.padEnd(22)} x${String(l.length).padStart(3)}  f${l[0].f}-${l[l.length - 1].f}  ${g.msg}`);
 }

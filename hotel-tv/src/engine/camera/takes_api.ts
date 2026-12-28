@@ -25,7 +25,8 @@ const U = (at: number, sub: string | string[], size: Size, az: number, el: numbe
   ({at, sub: Array.isArray(sub) ? sub : [sub], size, az, el, fov, ...o});
 export const K = U;   // a key of a take (same signature as a setup)
 export {U};
-export type Take = {name: string; keys: Setup[]; why?: string};
+/** path: the whole take is one free flight: where the camera is, what it looks at and how wide it sees, at a real second. fly: one smooth curve through all keys, never stopping at one */
+export type Take = {name: string; keys: Setup[]; why?: string; path?: (rt: number) => {p: V3; l: V3; fov: number}; fly?: boolean};
 export type Kick = {t: number; a: number; z: number};
 export type Whip = {t: number; s: number};
 export type Flash = {t: number; a: number};

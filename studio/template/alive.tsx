@@ -1,7 +1,7 @@
 // What keeps a place alive: birds, leaves, rain, smoke, cobwebs, dust where something lands, the main object's own action, and facts written on real things.
 import React, {useMemo} from 'react';
 import * as THREE from 'three';
-import {SHOT_REAL as R, shotEndReal, shotAt, cl, type V3} from './clock14';
+import {SHOT_REAL as R, shotEndReal, shotAt, cl, ease, type V3} from './clock14';
 import {WORDS_REAL} from './timeline';
 import {now} from './light';
 import {cv, tx, rnd} from './kit';
@@ -27,6 +27,13 @@ export const moveAt = (f: number) => {
   const fell = dropping ? (t <= 0 ? 0 : u < 1 ? u * u : 1 - 0.09 * Math.abs(Math.sin(v * 11)) * Math.exp(-v * 7)) : before ? 1 : 0;
   const sh = l.move === 'shake' && on ? Math.min(1, t * 6) * Math.exp(-Math.max(0, t - 1.2) * 2) : dropping && v > 0 ? 0.5 * Math.exp(-v * 9) : 0;
   return {fell, since: dropping ? v : -1, ry: turned(i, f / 30) + 0.02 * sh * Math.sin(t * 47), rz: 0.022 * sh * Math.sin(t * 58), x: 0.018 * sh * Math.sin(t * 71), y: P.lines.slice(i + 1, runOf(i).b + 1).some((q) => q.move === 'rise') && l.move !== 'rise' ? -1.4 : l.move === 'rise' ? -1.4 * (1 - cl((f / 30 - R[key(i)]) / 1.1)) ** 3 : 0, shaking: l.move === 'shake' && on};
+};
+/** where part n of the main object of place i is by now, against how it was built: every line moves its parts from where the line before left them. null = never moved in this video */
+const REST = {x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, size: 1, heat: 0};
+export const shiftAt = (f: number, i: number, n: number) => {
+  const own = P.lines.filter((l) => placeNo(l.scene) === i).flatMap((l) => l.shifts.filter((q) => q.part === n)); if (!own.length) return null; const t = f / 30, o = {...REST};
+  P.lines.forEach((l, k) => { const q = placeNo(l.scene) === i && l.shifts.find((x) => x.part === n), a = startOf(k); if (!q || t < a) return; const u = ease((t - a) / Math.min(2.2, Math.max(0.5, 0.85 * (shotEndReal(key(k)) - a)))); for (const j of Object.keys(REST) as (keyof typeof REST)[]) o[j] += (q[j] - o[j]) * u; });
+  return {...o, hinge: own[0].hinge, warms: own.some((q) => q.heat > 0)};
 };
 /** a ring of dust that rolls outward, with white burst lines, `t` seconds after something landed */
 const Puff: React.FC<{p: V3; t: number; s?: number; c?: string; lines?: boolean}> = ({p, t, s = 1, c = '#d8c4a4', lines = true}) => {

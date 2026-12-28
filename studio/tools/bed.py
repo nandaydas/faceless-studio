@@ -41,12 +41,22 @@ def synth(x, t, db): put(sfx, x / np.abs(x).max() * 10 ** (db / 20), t)
 boom = lambda t, db, f=42, d=1.3: synth(np.sin(2 * np.pi * (f * tt(d) + 14 * (1 - np.exp(-tt(d) * 9)))) * env(int(d * SR), 0.004, 6), t, db)
 def rumble(t, db, d=1.6): n = int(d * SR); synth(lp(rng.normal(0, 1, n), 420) * env(n, 0.05, 5), t, db)
 SW = sorted(glob.glob(OGA + 'swishes/swishes/*.wav')); DING = OGA + 'bell_ding1/bell_ding1.wav'; assert SW
+def noise(t, d, db, lo, hi, a=0.1, rel=0.3):   # steam, brakes
+    n = int(d * SR); u = np.arange(n) / SR; synth(signal.lfilter(*signal.butter(2, [lo / (SR / 2), hi / (SR / 2)], 'band'), rng.normal(0, 1, n)) * np.minimum(1, u / a) * np.minimum(1, (d - u) / rel), t, db)
+def chuffs(t, d, r0, db0, r1, db1):   # steam engine: one puff per quarter turn, r beats a second, coming closer or going away
+    u, k = 0.0, 0
+    while u < d: q = u / d; noise(t + u, 0.16, db0 + (db1 - db0) * q - (0 if k % 4 == 0 else 4), 180, 1500, 0.008, 0.13); u += 1 / max(1.2, r0 + (r1 - r0) * q); k += 1
+standing = {}   # the train of each place, by the same rule as trainAt in template/land.tsx
 DOWN = re.compile(r'\W*(drop|fall|fell|collaps|faint|toppl|tumbl|slip|trip|crash|down\b)', re.I)
 for i, l in enumerate(P['lines']):
     t = SHOT[f's{i + 1}']; end = SHOT.get(f's{i + 2}', last); k = l['sfx']; d = t + 0.35 * (end - t)   # d: when the main object starts to move, as in template/alive.tsx
     if i: hit(SW[i % len(SW)], t - 0.2, -29 if P['lines'][i - 1]['scene'] == l['scene'] else -21)   # the camera flies on, or into the next place
     if l['move'] == 'drop': hit(KEN + 'impactMetal_medium_002.ogg', d + 0.42, -11); hit(KEN + 'impactMetal_light_001.ogg', d + 0.7, -21)
     if any(q['act'] == 'fall' for q in l['who']): w = [a for q, a, _ in WORDS if t - 0.01 <= a < end and DOWN.match(q)]; b = 0.8 + (max(t + 0.15, min(end - 1.1, w[0] - 0.32)) if w else t + 0.24 * (end - t)); boom(b, -14, 58, 0.5); hit(KEN + 'footstep_concrete_001.ogg', b, -13, r=0.7)   # a body hits the floor, as faintAt in template/alive.tsx
+    ride, here = l.get('train', 'none'), standing.get(l['scene'], False)
+    if ride == 'stop' and not here: D = min(4.2, (end - t) * 0.8); chuffs(t, D, 9, -30, 2, -20); noise(t + 0.3 * D, 0.7 * D, -30, 2600, 6500, 0.3, 0.5); noise(t + D, 1.3, -26, 1500, 7000, 0.02, 1.1); standing[l['scene']] = True
+    if ride == 'pass': m = (end - t) / 2; (chuffs(t, 2 * m, 2, -20, 8, -28) if here else (chuffs(t, m, 11, -30, 11, -18), chuffs(t + m, m, 11, -18, 11, -30), rumble(t + m - 0.5, -21, 1.8))); standing[l['scene']] = False
+    if l.get('shifts'): hit(KEN + 'impactMetal_light_001.ogg', d + 0.05, -25); hit(KEN + 'impactMetal_medium_002.ogg', d + min(2.2, max(0.5, 0.85 * (end - d))) - 0.1, -22)
     if l['move'] == 'shake': rumble(d, -15, 1.8)
     if k == 'boom': boom(t + 0.05, -9)
     if k == 'impact': hit(KEN + 'impactMetal_heavy_001.ogg', t + 0.05, -13, r=0.75)
