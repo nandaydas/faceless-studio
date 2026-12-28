@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {mkdtempSync, existsSync, readFileSync, mkdirSync, writeFileSync, utimesSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {coverShot, clean, script, slugOf, blocked, shotKey, otherScript, lineOutside} from './project.mjs';
+import {coverShot, clean, framing, script, slugOf, blocked, shotKey, otherScript, lineOutside} from './project.mjs';
 import {parseReply, apply, prompt, readResult, meter, reuse} from './claude.mjs';
 assert.equal(slugOf("Why Doom's Café / ../x?"), 'why-dooms-cafe-x');
 const c = clean({title: 'x', lines: [{text: 'Hi [s9]\nthere', scene: 'nope', who: [{c: 7}], card: {type: 'image', img: '../../secret.png'}}], cast: [{main: 'red;}'}]});
@@ -25,6 +25,7 @@ const ch = apply('change', c, {cover: null, mood: 'calm', cast: [], signs: {}, l
 const m = meter(), ev = (o) => m.line(JSON.stringify(o)); ev({event: {type: 'message_start', message: {usage: {input_tokens: 2, cache_creation_input_tokens: 98}}}}); ev({event: {type: 'content_block_delta', delta: {partial_json: 'x'.repeat(40)}}}); assert.deepEqual([m.u.in, m.u.out, m.u.exact], [100, 20, false]);
 ev({event: {type: 'message_delta', usage: {output_tokens: 14}}}); assert.deepEqual([m.u.out, m.u.exact], [14, true]); ev({type: 'rate_limit_event', rate_limit_info: {unifiedWindows: {five_hour: {utilization: 0.5, resetsAt: 9}}}}); assert.deepEqual(m.u.limits, {session: {used: 0.5, resets: 9000}, week: null}); m.line('not json');
 assert.match(prompt('script', c, 'NOTE-1'), /NOTE-1/);
+{ const cast = [{}, {}, {}, {name: 'Adeline'}], m = framing('FAIL   FGBLOCK s17            x  5  f570-578  ls_cap3 in the foreground covers the subject (33% of the frame)\nwarn   EDGE s1  x 1  f1-1  ls_cap3 cut\n', cast); assert.match(m, /at 0:19 Adeline stands in front/); assert.match(framing('FAIL   CAMIN s2~  x  1  f1900-1900  camera inside wall\n', cast), /at 1:03 the camera goes/); assert.equal(framing('GATES: PASS', cast), ''); }
 assert.ok(otherScript({text: '[s1] one two three four', missing: ['one', 'two']})); assert.ok(!otherScript({text: '[s1] one two three four', missing: ['one']})); assert.ok(!otherScript(null));
 assert.equal(lineOutside([0, 3, 6], 9), 0); assert.equal(lineOutside([0, 3, 9], 9), 3); assert.equal(lineOutside([0, 3, 3], 9), 3);
 const pl = clean({lines: [{text: 'a', scene: 'p1', cam: 'object'}, {text: 'b', scene: 'p2'}], places: [{name: 'Court', kind: 'indoors', wall: '../x', items: [{what: 'chinese_stool', spot: 'left'}, {what: 'chinese_armchair', spot: 'left'}, {what: 'nope', spot: 'right'}, {what: 'wall_clock', spot: 'right'}], object: {name: 'Jar', height: 99, parts: [{shape: 'vase', w: 1, h: -4, copies: 500, col: 'x'}]}}]});

@@ -5,7 +5,7 @@ import {spawn} from 'node:child_process';
 import {promises as fs, existsSync, createReadStream, statSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {clean, coverShot, slugOf, script, blocked, shotKey, otherScript, lineOutside, newestAudio} from './project.mjs';
+import {clean, framing, coverShot, slugOf, script, blocked, shotKey, otherScript, lineOutside, newestAudio} from './project.mjs';
 import * as claude from './claude.mjs';
 const PORT = Number(process.env.STUDIO_PORT) || 4977, HERE = import.meta.dirname, ROOT = process.env.STUDIO_ROOT || path.dirname(HERE), ENGINE = path.join(path.dirname(HERE), 'hotel-tv');
 const WIN = process.platform === 'win32', python = (venv) => path.join(os.homedir(), venv, WIN ? 'Scripts/python.exe' : 'bin/python'), PY_VOICE = python('.faceless-shorts/venv'), PY = python('tools/chatterbox-venv'), MEM = path.join(HERE, 'memory.md'), USED = path.join(HERE, 'usage.jsonl');
@@ -96,7 +96,7 @@ const JOBS = {
   },
   async final(slug, p, D) {
     const S = await build(slug, p); step('Mixing music and effects'); await run(PY, [path.join(HERE, 'tools/bed.py'), D]);
-    step('Checking the framing'); const g = await run(process.execPath, [path.join(ENGINE, 'node_modules/tsx/dist/cli.mjs'), '--tsconfig', path.join(S, 'tsconfig.json'), 'src/engine/check/gates.ts'], {okFail: true, env: {VIDEO_DIR: S}}); if (g.code) job.notes.push('The framing check found something: ' + (g.out.match(/^FAIL.*$/gm)?.slice(0, 3).join(' · ') ?? 'see work/log.txt'));
+    step('Checking the framing'); const g = await run(process.execPath, [path.join(ENGINE, 'node_modules/tsx/dist/cli.mjs'), '--tsconfig', path.join(S, 'tsconfig.json'), 'src/engine/check/gates.ts'], {okFail: true, env: {VIDEO_DIR: S}}); if (g.code) job.notes.push(framing(g.out, p.cast) || 'The framing check could not run. See work/log.txt.');
     step('Rendering the final video'); const raw = path.join(D, 'work/raw.mp4'); await remotion(S, ['render', 'src/index.ts', 'Video', raw]);
     step('Setting the loudness'); const n = Math.max(0, ...(await ls(path.join(D, 'renders'))).map((f) => Number(f.match(/_v(\d+)\.mp4$/)?.[1] ?? 0))) + 1, name = `${slug}_v${n}.mp4`; await master(raw, path.join(D, 'work', name)); await move(path.join(D, 'work', name), path.join(D, 'renders', name));
 await JOBS.cover(slug, p, D); await fs.writeFile(path.join(D, 'renders/posting-kit.md'), kitText(p, name));

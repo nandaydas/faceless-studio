@@ -9,7 +9,7 @@ import {CRASH, HANG, VAULT, SEA, BEACH, type Where} from './places';
 import {LOOKS, type Expr, type Who} from '../../hotel-tv/src/engine/chars/charparts';
 import {FAINT, faintAt} from './alive';
 import {objOf} from './obj';
-import {P as DATA, WHERE, lineOf, placeNo, ownAt, key, runOf, showsObject, type Run, type Cam} from './project';
+import {P as DATA, WHERE, lineOf, placeNo, ownAt, key, runOf, showsObject, showsSign, type Run, type Cam} from './project';
 setRC();   // this video's cast is drawn in the round-head style of engine/chars/rc.ts
 export {TOTAL, shotAt};
 export type Stage = {
@@ -58,7 +58,9 @@ const spotsOf = (r: Run) => { let m = SPOTS.get(r); if (m) return m; SPOTS.set(r
   const best = orders(up).reduce((a, o) => (width(o) < width(a) - 1e-6 ? o : a), up); best.forEach((c, n) => free[n] && m!.set(c, [x0 + free[n][0], 0, free[n][1]])); return m; };
 /** someone whose first line comes later in the flight walks in from the side and is there when it starts; null = already standing. u: 0 at the start of the walk, 1 there */
 const WALK = 1.5, comes = (r: Run, c: number, at: V3, t: number) => { let k = r.a; while (!DATA.lines[k].who.some((q) => q.c === c)) k++; const q = DATA.lines[k].who.find((x) => x.c === c)!, no = placeNo(DATA.lines[k].scene); if (k === r.a || no < 0 || isDown(q) || q.expr === 'asleep') return null;
-  const x0 = ownAt(no)[0], s = at[0] < x0 ? -1 : 1, from = x0 + s * 3.1, d = Math.abs(from - at[0]) / WALK, u = (t - (R[key(k)] + 0.25 - d)) / d; return u >= 1 ? null : {u, dir: -s as 1 | -1, p: [from + (at[0] - from) * u, 0, at[2] + 0.4 * (1 - ease((u - 0.6) / 0.4))] as V3, expr: q.expr}; };
+  const x0 = ownAt(no)[0], s = at[0] < x0 ? -1 : 1, from = x0 + s * 3.1, d = Math.abs(from - at[0]) / WALK;
+  let there = R[key(k)] + 0.25; for (let j = k - 1; s < 0 && j >= r.a; j--) { const l = DATA.lines[j], two = cutAt(j) < Infinity; if (!showsSign(j, two ? l.then as Cam : l.cam)) break; there = (two ? cutAt(j) : R[key(j)]) + 0.1; if (two && !showsSign(j, l.cam)) break; }   // never past the sign while the camera reads it: they come before that
+  const u = there - d < R[key(r.a)] ? 1 : (t - (there - d)) / d; return u >= 1 ? null : {u, dir: -s as 1 | -1, p: [from + (at[0] - from) * u, 0, at[2] + 0.4 * (1 - ease((u - 0.6) / 0.4))] as V3, expr: q.expr}; };
 /** the people who can stand in the camera's way in line l */
 export const crowd = (l: Line): V3[] => [...spotsOf(runOf(DATA.lines.indexOf(l))).values()];
 export const placeOf = (l: Line, i: number): V3 => (l.who[i] && spotsOf(runOf(DATA.lines.indexOf(l))).get(l.who[i].c)) || spotOf(l.scene, Math.min(i, 1));
