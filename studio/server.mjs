@@ -5,7 +5,7 @@ import {spawn} from 'node:child_process';
 import {promises as fs, existsSync, createReadStream, statSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {clean, slugOf, script, blocked, shotKey, otherScript, lineOutside, newestAudio} from './project.mjs';
+import {clean, coverShot, slugOf, script, blocked, shotKey, otherScript, lineOutside, newestAudio} from './project.mjs';
 import * as claude from './claude.mjs';
 const PORT = Number(process.env.STUDIO_PORT) || 4977, HERE = import.meta.dirname, ROOT = process.env.STUDIO_ROOT || path.dirname(HERE), ENGINE = path.join(path.dirname(HERE), 'hotel-tv');
 const WIN = process.platform === 'win32', python = (venv) => path.join(os.homedir(), venv, WIN ? 'Scripts/python.exe' : 'bin/python'), PY_VOICE = python('.faceless-shorts/venv'), PY = python('tools/chatterbox-venv'), MEM = path.join(HERE, 'memory.md'), USED = path.join(HERE, 'usage.jsonl');
@@ -25,7 +25,7 @@ const json = (f) => fs.readFile(f, 'utf8').then(JSON.parse, () => null);
 async function info(slug) {
   const D = dir(slug), p = await load(slug), renders = await ls(path.join(D, 'renders')), v = await json(path.join(D, 'voice/report.json')), drawn = (await json(path.join(D, 'work/stills.json'))) ?? {}, stamp = (f) => (existsSync(f) ? Math.round(statSync(f).mtimeMs) : 0);
   return {slug, project: p, blocked: blocked(p), voice: (await ls(path.join(D, 'voice'))).some((f) => f.startsWith('take.')) ? {...v, current: v?.text === script(p) && !otherScript(v), other: otherScript(v)} : null, preview: stamp(path.join(D, 'work/preview.mp4')), stills: Object.fromEntries((await ls(path.join(D, 'work'))).filter((f) => /^still-\d+\.jpg$/.test(f)).map((f) => Number(f.match(/\d+/)[0])).filter((i) => p.lines[i]).map((i) => [i, {at: stamp(path.join(D, `work/still-${i}.jpg`)), fresh: drawn[i]?.key === shotKey(p, i), zoom: drawn[i]?.zoom ?? 1}])),
-    finals: renders.filter((f) => f.endsWith('.mp4')).sort((a, b) => b.localeCompare(a, 'en', {numeric: true})), covers: renders.filter((f) => f.endsWith('.jpg')).map((f) => [f, stamp(path.join(D, 'renders', f))])};
+    finals: renders.filter((f) => f.endsWith('.mp4')).sort((a, b) => b.localeCompare(a, 'en', {numeric: true})), covers: (renders.includes('cover.jpg') ? ['cover.jpg'] : renders.filter((f) => f.endsWith('.jpg'))).map((f) => [f, stamp(path.join(D, 'renders', f))])};
 }
 /** the casts of the five newest other projects, so a new story gets new people */
 async function casts(slug) {
@@ -63,8 +63,9 @@ async function build(slug, p) {   // voice timing, then the story folder the eng
 }
 const remotion = (S, args) => run(process.execPath, [path.join(ENGINE, 'node_modules/@remotion/cli/remotion-cli.js'), ...args, '--timeout=120000'],   // the default 30 s is too short without a fast graphics card
   {env: {VIDEO_DIR: S, REMOTION_LOOK: 'lite'}});
-async function frameOf(S, i) { const R = JSON.parse((await fs.readFile(path.join(S, 'timeline.ts'), 'utf8')).match(/SHOT_REAL[^=]*= (\{.*?\});/)[1]), end = Number((await fs.readFile(path.join(S, 'timeline.ts'), 'utf8')).match(/VOICE_END = ([\d.]+)/)[1]), a = R[`s${i + 1}`], b = R[`s${i + 2}`] ?? end - 1; return Math.round((a + (b - a) * 0.45) * 30); }
-const kitText = (p, file) => `# Posting kit: ${p.title}\n\nFile: ${file}\nCovers: cover_1.jpg, cover_2.jpg, youtube_1280x720.jpg\n\n` + [['YouTube title', 'ytTitle'], ['YouTube description', 'ytDescription'], ['YouTube tags', 'ytTags'], ['Instagram / Facebook caption', 'caption'], ['Pinned comment', 'pinned'], ['Instagram poll', 'igPoll'], ['Facebook poll', 'fbPoll'], ['Facts and notes', 'notes']].map(([h, k]) => `## ${h}\n${p.kit[k] || '(not written yet)'}\n`).join('\n');
+const starts = async (S) => JSON.parse((await fs.readFile(path.join(S, 'timeline.ts'), 'utf8')).match(/SHOT_REAL[^=]*= (\{.*?\});/)[1]), voiceEnd = async (S) => Number((await fs.readFile(path.join(S, 'timeline.ts'), 'utf8')).match(/VOICE_END = ([\d.]+)/)[1]);
+async function frameOf(S, i) { const R = await starts(S), a = R[`s${i + 1}`], b = R[`s${i + 2}`] ?? await voiceEnd(S) - 1; return Math.round((a + (b - a) * 0.45) * 30); }
+const kitText = (p, file) => `# Posting kit: ${p.title}\n\nFile: ${file}\nThumbnail: cover.jpg\n\n` + [['YouTube title', 'ytTitle'], ['YouTube description', 'ytDescription'], ['YouTube tags', 'ytTags'], ['Instagram / Facebook caption', 'caption'], ['Pinned comment', 'pinned'], ['Instagram poll', 'igPoll'], ['Facebook poll', 'fbPoll'], ['Facts and notes', 'notes']].map(([h, k]) => `## ${h}\n${p.kit[k] || '(not written yet)'}\n`).join('\n');
 async function drawLines(slug, p, D, lines) {   // all pictures in one run: the engine starts only once
   if (!lines.length) return; const S = await build(slug, p), out = path.join(D, 'work/board'), log = path.join(D, 'work/stills.json');
   step(lines.length > 1 ? `Drawing ${lines.length} pictures` : `Drawing line ${lines[0] + 1}`); await fs.rm(out, {recursive: true, force: true});
@@ -83,14 +84,22 @@ const JOBS = {
   still: (slug, p, D, line) => drawLines(slug, p, D, [line]),
   async board(slug, p, D) { const {stills} = await info(slug); await drawLines(slug, p, D, p.lines.map((_, i) => i).filter((i) => !stills[i]?.fresh)); },
   async preview(slug, p, D) { const S = await build(slug, p); step('Mixing music and effects'); await run(PY, [path.join(HERE, 'tools/bed.py'), D]); step('Rendering the preview'); await remotion(S, ['render', 'src/index.ts', 'Preview', path.join(D, 'work/new.mp4')]); await move(path.join(D, 'work/new.mp4'), path.join(D, 'work/preview.mp4')); },
+  /** one thumbnail, a picture of its own; Claude designs it the first time */
+  async cover(slug, p, D) {
+    if (!p.cover) { step('Claude designs the thumbnail'); try { const r = await askClaude(slug, 'cover', p, await fs.readFile(MEM, 'utf8')); p = await save(slug, claude.apply('cover', await load(slug), r)); } catch (e) { job.notes.push(`Claude could not design the thumbnail, so it shows a line of the video. ${e.message}`); } }
+    if (job.stop) throw new Oops('Stopped.');
+    const q = p.cover ? p : {...p, cover: {...(p.lines.find((l) => l.who.length > 1) ?? p.lines[0]), words: ''}}, S = await build(slug, p); step('Drawing the thumbnail');
+    const t = [...Object.values(await starts(S)), await voiceEnd(S)], c = coverShot(q, p.lines.map((_, i) => t[i + 1] - t[i])), png = path.join(D, 'work/cover.png');
+    await build(slug, c.p); await remotion(S, ['still', 'src/index.ts', 'Video', png, `--frame=${Math.round((t[c.i] + (t[c.i + 1] - t[c.i]) * 0.6) * 30)}`, '--props={"exp":"nocap"}']); await build(slug, p);
+    await run(PY, [path.join(HERE, 'tools/cover.py'), png, path.join(D, 'renders/cover.jpg'), q.cover.words]);
+    for (const f of ['cover_1.jpg', 'cover_2.jpg', 'youtube_1280x720.jpg']) if (existsSync(path.join(D, 'renders', f))) await move(path.join(D, 'renders', f), path.join(D, 'work', f));   // made by older versions of the app
+  },
   async final(slug, p, D) {
     const S = await build(slug, p); step('Mixing music and effects'); await run(PY, [path.join(HERE, 'tools/bed.py'), D]);
     step('Checking the framing'); const g = await run(process.execPath, [path.join(ENGINE, 'node_modules/tsx/dist/cli.mjs'), '--tsconfig', path.join(S, 'tsconfig.json'), 'src/engine/check/gates.ts'], {okFail: true, env: {VIDEO_DIR: S}}); if (g.code) job.notes.push('The framing check found something: ' + (g.out.match(/^FAIL.*$/gm)?.slice(0, 3).join(' · ') ?? 'see work/log.txt'));
     step('Rendering the final video'); const raw = path.join(D, 'work/raw.mp4'); await remotion(S, ['render', 'src/index.ts', 'Video', raw]);
     step('Setting the loudness'); const n = Math.max(0, ...(await ls(path.join(D, 'renders'))).map((f) => Number(f.match(/_v(\d+)\.mp4$/)?.[1] ?? 0))) + 1, name = `${slug}_v${n}.mp4`; await master(raw, path.join(D, 'work', name)); await move(path.join(D, 'work', name), path.join(D, 'renders', name));
-    step('Making the covers'); const best = p.lines.map((l, i) => [i, (l.who.length ? 2 : 0) + (l.cam === 'close' ? 2 : l.cam === 'medium' ? 1 : 0)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]); best.splice(1, 99, best.slice(1).find((i) => p.lines[i].scene !== p.lines[best[0]].scene) ?? best[1] ?? best[0]);
-    const shots = []; for (const i of best) { const o = path.join(D, `work/cover-${shots.length}.png`); await remotion(S, ['still', 'src/index.ts', 'Video', o, `--frame=${await frameOf(S, i)}`, '--props={"exp":"nocap"}']); shots.push(o); }
-    await run(PY, [path.join(HERE, 'tools/covers.py'), D, ...shots]); await fs.writeFile(path.join(D, 'renders/posting-kit.md'), kitText(p, name));
+await JOBS.cover(slug, p, D); await fs.writeFile(path.join(D, 'renders/posting-kit.md'), kitText(p, name));
   },
 };
 async function start(slug, kind, line) {

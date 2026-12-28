@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {mkdtempSync, existsSync, readFileSync, mkdirSync, writeFileSync, utimesSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {clean, script, slugOf, blocked, shotKey, otherScript, lineOutside} from './project.mjs';
+import {coverShot, clean, script, slugOf, blocked, shotKey, otherScript, lineOutside} from './project.mjs';
 import {parseReply, apply, prompt, readResult, meter, reuse} from './claude.mjs';
 assert.equal(slugOf("Why Doom's Café / ../x?"), 'why-dooms-cafe-x');
 const c = clean({title: 'x', lines: [{text: 'Hi [s9]\nthere', scene: 'nope', who: [{c: 7}], card: {type: 'image', img: '../../secret.png'}}], cast: [{main: 'red;}'}]});
@@ -14,10 +14,12 @@ assert.ok(!('tag' in old)); assert.deepEqual(old.lines[0].card, {type: 'none', i
 { const k = shotKey(old, 1); assert.notEqual(shotKey({...old, lines: [{...old.lines[0], move: 'drop'}, old.lines[1]]}, 1), k); assert.notEqual(shotKey({...old, lines: [{...old.lines[0], sign: {kind: 'board', a: 'Bar', b: ''}}, old.lines[1]]}, 1), k); }
 assert.equal(c.lines[0].light, 'place'); assert.equal(c.lines[0].zoom, 1); assert.equal(clean({lines: [{text: 'a', zoom: 9}]}).lines[0].zoom, 1.4);
 assert.deepEqual(clean({lines: [{text: 'a', who: [{c: 0, act: 'fall'}, {c: 1, act: 'lie'}, {c: 2, act: 'fly'}]}], cast: [{name: 'A'}, {name: 'B'}, {name: 'C'}]}).lines[0].who.map((w) => w.act).slice(0, 2), ['fall', 'lie']);   // people can go down and stay down
+const cv = clean({lines: [{text: 'a'}, {text: 'b'}], cast: [{name: 'Q'}], cover: {words: 'FAR TOO MANY WORDS HERE', scene: 'sea', who: [{c: 0, act: 'fall'}, {c: 5}]}}), cs = coverShot(cv, [1, 3]);   // the thumbnail borrows the longest line and changes nothing else
+assert.equal(cv.cover.words.length, 16); assert.equal(clean({lines: []}).cover, null); assert.equal(cs.i, 1); assert.deepEqual([cs.p.lines[1].scene, cs.p.lines[1].text, cs.p.lines[1].who.map((q) => q.act)], ['sea', 'b', ['lie']]); assert.deepEqual(cs.p.lines[0], cv.lines[0]); assert.equal(cv.cover.who[0].act, 'fall');
 const two = clean({lines: [{text: 'a', who: [{c: 0}]}, {text: 'b'}], cast: [{name: 'Q'}]}), k0 = shotKey(two, 0), k1 = shotKey(two, 1); two.cast[0].hair = 'bun'; assert.notEqual(shotKey(two, 0), k0); assert.equal(shotKey(two, 1), k1);   // a new haircut only dates the pictures that character is in
 assert.throws(() => parseReply('script', 'sorry'), /JSON/); assert.throws(() => parseReply('script', '{"title":"a"}'), /missing/); assert.throws(() => apply('shots', c, {lines: []}), /planned 0/);
 assert.deepEqual(readResult({out: '{"is_error":false,"structured_output":{"a":1}}', err: ''}), {a: 1}); assert.throws(() => readResult({out: '{"is_error":true,"result":"usage limit reached"}', err: ''}), /limit is reached/); assert.throws(() => readResult({out: '', err: 'x'}), /no answer/);
-const ch = apply('change', c, {covers: [], mood: 'calm', cast: [], signs: {}, lines: [{scene: 'sea', card: {type: 'none'}}]}); assert.equal(ch.lines[0].text, c.lines[0].text); assert.equal(ch.lines[0].scene, 'sea'); assert.throws(() => apply('change', c, {lines: []}), /lost count/); assert.match(prompt('change', {...c, request: 'WISH-1', times: [2]}, ''), /WISH-1[^]*\[2\.0s\]/);
+const ch = apply('change', c, {cover: null, mood: 'calm', cast: [], signs: {}, lines: [{scene: 'sea', card: {type: 'none'}}]}); assert.equal(ch.lines[0].text, c.lines[0].text); assert.equal(ch.lines[0].scene, 'sea'); assert.throws(() => apply('change', c, {lines: []}), /lost count/); assert.match(prompt('change', {...c, request: 'WISH-1', times: [2]}, ''), /WISH-1[^]*\[2\.0s\]/);
 const m = meter(), ev = (o) => m.line(JSON.stringify(o)); ev({event: {type: 'message_start', message: {usage: {input_tokens: 2, cache_creation_input_tokens: 98}}}}); ev({event: {type: 'content_block_delta', delta: {partial_json: 'x'.repeat(40)}}}); assert.deepEqual([m.u.in, m.u.out, m.u.exact], [100, 20, false]);
 ev({event: {type: 'message_delta', usage: {output_tokens: 14}}}); assert.deepEqual([m.u.out, m.u.exact], [14, true]); ev({type: 'rate_limit_event', rate_limit_info: {unifiedWindows: {five_hour: {utilization: 0.5, resetsAt: 9}}}}); assert.deepEqual(m.u.limits, {session: {used: 0.5, resets: 9000}, week: null}); m.line('not json');
 assert.match(prompt('script', c, 'NOTE-1'), /NOTE-1/);
