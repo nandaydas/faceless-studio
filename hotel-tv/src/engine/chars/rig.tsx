@@ -8,7 +8,7 @@ import {markTex, limbSpec, CART_K, SK, LOOKS, FACE, Who, View, Expr, Vis, HandK,
 
 type V3 = [number, number, number];
 export type ActName = 'idle' | 'walk' | 'talk' | 'push' | 'point' | 'cross' | 'flex' | 'shrug' | 'slump' | 'bounce' | 'cheer' | 'tired' | 'tiredWalk'
-  | 'wink' | 'lookSide' | 'think' | 'present' | 'proud' | 'eureka' | 'pull' | 'wave' | 'type' | 'phone' | 'dig' | 'hammer' | 'carry' | 'sip' | 'panic' | 'wipe' | 'fan' | 'film' | 'conduct' | 'summon' | 'raise' | 'tap' | 'salute';
+  | 'wink' | 'lookSide' | 'think' | 'present' | 'proud' | 'eureka' | 'pull' | 'wave' | 'type' | 'phone' | 'dig' | 'hammer' | 'carry' | 'sip' | 'panic' | 'wipe' | 'fan' | 'film' | 'conduct' | 'summon' | 'raise' | 'tap' | 'salute' | 'fall' | 'lie' | 'call';
 export type PersonP = {
   who: Who; p: V3; act?: ActName; expr?: Expr;
   from?: {act: ActName; expr?: Expr}; k?: number;     // cross-fade from a previous action (k: 0 = from, 1 = act)
@@ -17,6 +17,8 @@ export type PersonP = {
   basket?: boolean; sweat?: boolean; pointUp?: boolean;
   /** seated on a chair (front: thighs foreshortened; side: thighs forward), hip at ~0.5 m */
   sit?: boolean;
+  /** toppled over onto the floor: 0 = standing, 1 = lying with the head to the right, -1 = to the left */
+  down?: number;
   /** background extra (culled far from camera) / sitting inside a car (checker: exempt from person-car overlap) */
   bg?: boolean; inCar?: boolean;
   /** cart held with both hands: world cart centre p, yaw ry (handle at local x=-0.3), scale sc, id = index in carts[], k = grip weight 0..1 */
@@ -177,6 +179,19 @@ const ACTS: Record<ActName, (c: Ctx) => Pose> = {
     p.aL = [0.18 + 0.2 * k, 0.3 + 1.15 * k, 0.3]; p.aR = [0.18 + 0.2 * k, 0.3 + 1.15 * k, 0.3]; p.hL = p.hR = 'open';
     return p;
   },
+  /** both hands grab the chest, the knees go; `down` then tips the whole body over */
+  fall: (c) => {
+    const p = idle(c), e = sm(c.lf / 7), w = Math.sin(c.f * 0.9), k = sm((c.lf - 12) / 24);
+    p.aL = blendArm(p.aL, armIK(-0.02, 0.2, 1), e); p.aR = blendArm(p.aR, armIK(-0.05, 0.13, 1), e);
+    p.lL = [0.12 + 0.3 * k, -(0.2 + 0.75 * k), 0.1, 0.12 * k]; p.lR = [0.12 + 0.3 * k, -(0.2 + 0.75 * k), 0.1, 0.12 * k];
+    p.tsy = 0.96; p.hy = -0.03 * e; p.sh = 0.02 * e; p.tilt = 0.03 * w * e; p.hd = 0.12 * e; return p;
+  },
+  /** limp on the floor: one arm thrown out past the head, the other over the belly */
+  lie: (c) => {
+    const p = base(), b = Math.sin((TAU * c.t) / 3.6 + c.s); p.tsy = 1 + 0.008 * b;
+    p.aL = armIK(-0.02, 0.1, 1); p.aR = [2.55, 0.35, 0.2]; if (c.dir < 0) [p.aL, p.aR] = [p.aR, p.aL];
+    p.lL = [0.1, -0.12, 0.5, 0]; p.lR = [0.2, -0.5, 0.5, 0]; p.hL = p.hR = 'open'; p.blink = false; return p;
+  },
   slump: (c) => {
     const p = idle(c), sigh = Math.pow(pos(Math.sin((TAU * c.t) / 2.8 + c.s)), 4);
     p.tsy = 0.96 + 0.025 * sigh; p.sh = -0.025 + 0.02 * sigh; p.hy = -0.03; p.lookY = -0.025; p.hd = 0.05;
@@ -255,6 +270,7 @@ const ACTS: Record<ActName, (c: Ctx) => Pose> = {
   raise: (c) => { const p = idle(c), e = backOut(c.lf / 9), w = 0.03 * Math.sin(c.f * 0.35); p.aR = blendArm(p.aR, [2.72 + w, 0.1, 0], e); p.hR = 'fist'; p.aL = blendArm(p.aL, [0.55, 0.35, 0], e); p.hL = 'fist'; p.tsy = 1.03; p.lL = [0.17, 0, 0, 0]; p.lR = [0.17, 0, 0, 0]; p.lookY = 0.02; return p; },
   salute: (c) => { const p = idle(c), e = backOut(c.lf / 8); p.aR = blendArm(p.aR, armIK(0.2, SK.NECK + SK.HC + SK.RY * 0.3, 1), e); p.hR = 'open'; p.aL = REST; p.tsy = 1.03; p.hd = 0; return p; },   // 14: hand to the cap
   tap: (c) => { const p = idle(c), u = (c.lf % 15) / 15, k = u < 0.6 ? sm(u / 0.6) : 1 - Math.pow((u - 0.6) / 0.4, 0.5); p.aR = [1.75 + 0.45 * k, 0.75, 0]; p.hR = 'fist'; p.tilt = 0.02 * k; p.lookY = 0.03; return p; },
+  call: (c) => { const p = idle(c), n = 0.008 * Math.sin(c.t * 5 + c.s); p.aR = blendArm(p.aR, armIK(0.27, 0.5 + n, 1), backOut(c.lf / 9)); p.aL = [0.3 + 0.2 * Math.sin(c.t * 3.1 + c.s), 0.75 + 0.25 * Math.sin(c.t * 4.3), 0]; p.hL = 'open'; p.hR = 'fist'; p.hd = -0.09; return p; },   // a mobile phone at the ear, the free hand talks along
   phone: (c) => { const p = idle(c); p.aR = armIK(0.12, 0.33, 1); p.hR = 'fist'; p.hd = 0.1; p.lookY = -0.012; return p; },   // phone held at chest, head down
   wave: (c) => { const p = idle(c), e = backOut(c.lf / 8); p.aR = blendArm(p.aR, [2.3, 0.35 + 0.4 * Math.sin(c.f * 0.55), 0], e); p.hR = 'open'; p.hd = 0.05; return p; },
   // 05 desert: work acts. dig = spade strokes (24 f cycle), hammer = bent over, quick strikes (14 f), carry = slab held at the chest, sip = tea cup to the mouth every ~2 s
@@ -353,12 +369,14 @@ function faceLife(p: Pose, c: PersonP, f: number, s: number) {
   if (c.expr === 'asleep') { const b = Math.sin(t * 2.1 + s); p.tsy *= 1 + 0.018 * b; p.hy += 0.012 * b; tilt += 0.1; }
   p.hsq = 1 + q; p.hd += tilt; p.brow += brow; p.bt = bt * k; p.mt = mt * k;
 }
+/** the topple of a person who falls: [turn about the feet, lift that rests the side of the body on the floor] */
+export const downOf = (c: PersonP): [number, number] => { const d = c.down ?? 0; return [-d * 1.5, Math.min(1, Math.abs(d)) * 0.17]; };
 export function computePose(c: PersonP, f: number, view: View, dir: number, cam?: THREE.Vector3, vel?: THREE.Vector3 | null): Pose {
   const L = LOOKS[c.who], s = c.seed ?? (c.who.length * 1.37 + c.p[0] * 3.1 + c.p[2] * 1.7);
   const S0 = L.scale ?? 1, spd = vel ? Math.hypot(vel.x, vel.z) * 30 / S0 : -1;   // rig metres per second (-1 = unknown: old clock-driven gait)
   const ampK = spd > 0 ? cl(spd / 1.0, 0.85, 1.45) : 1, stride = 4 * (SK.T + SK.S) * Math.sin(0.44 * ampK);   // two steps per cycle
   const gph = spd > 0.12 ? TAU * (c.p[0] * vel!.x + c.p[2] * vel!.z) / Math.hypot(vel!.x, vel!.z) / S0 / stride : undefined;   // distance along the travel line
-  const ctx: Ctx = {f, t: f / 30, lf: c.lf ?? f, s, view, pace: c.pace ?? 1.45, dir, pointUp: !!c.pointUp, scale: S0, ph: gph, amp: spd > 0.12 ? ampK : 1, still: spd >= 0 && spd <= 0.12};
+  const ctx: Ctx = {f, t: f / 30, lf: c.lf ?? f, s, view, pace: c.pace ?? 1.45, dir: (c.down ?? 0) < 0 ? -1 : dir, pointUp: !!c.pointUp, scale: S0, ph: gph, amp: spd > 0.12 ? ampK : 1, still: spd >= 0 && spd <= 0.12};
   let p = ACTS[c.act ?? 'idle'](ctx); p.expr = c.expr ?? 'neutral';
   if (c.from && (c.k ?? 1) < 1) {
     const q = ACTS[c.from.act]({...ctx, lf: 999}); q.expr = c.from.expr ?? p.expr;
@@ -496,6 +514,7 @@ const Marks: React.FC<{c: PersonP; f: number; rx: number; ry: number}> = ({c, f,
   if (e === 'furious') { for (const q of [-1, 1]) for (const n of [0, 0.33, 0.66]) { const v = u(n + (q > 0 ? 0.15 : 0), 0.95); put('puff', q * (1.02 + 0.85 * v), 0.12 + 0.75 * v, (0.35 + 0.85 * v) * grow(v)); } put('vein', 0.6, 0.62, 0.85 + 0.12 * Math.sin(t * 14)); }
   if (e === 'asleep') for (const n of [0, 0.34, 0.67]) { const v = u(n, 2.6); put('zed', 0.55 + H + 0.75 * v + 0.12 * Math.sin(v * 9), 0.75 + 1.35 * v, (0.4 + 0.85 * v) * grow(v), -0.15 + 0.25 * Math.sin(v * 7)); }
   if ((e === 'surprised' || c.act === 'eureka') && (c.lf ?? 99) > 1) { const v = (c.lf ?? 99) / 30, s = v < 1.1 ? Math.min(1, v * 6) * Math.min(1, (1.1 - v) * 5) : 0; for (const a of [-0.95, -0.48, 0, 0.48, 0.95]) put(c.act === 'eureka' ? 'gold' : 'line', Math.sin(a) * (1.5 + H + 0.12 * s), Math.cos(a) * (1.55 + H + 0.12 * s) - 0.08, 1.15 * s, -a); }
+  if (c.act === 'call') for (const a of [1.05, 1.45, 1.85]) put('line', Math.sin(a) * 1.42, Math.cos(a) * 1.42, 0.75 * Math.max(0, Math.sin(t * 7)), -a);
   return <>{out}</>;
 };
 
@@ -529,7 +548,7 @@ export const Character: React.FC<{c: PersonP; f: number; cam: THREE.Vector3; vel
   // ---- ground solve: the lower foot stays on the floor
   const drop = (l: Leg) => SK.T * (1 - l[3]) * Math.cos(l[0]) + SK.S * Math.cos(l[0] + l[1]) + SK.FH;
   const hipY = Math.max(drop(p.lL), drop(p.lR)) + p.y;
-  const torsoRot = -p.lean + p.tilt;
+  const torsoRot = -p.lean + p.tilt, [tip, lift] = downOf(c);
   const noodle = isRC() && !sleeved && !big;
   const leg = (l: Leg, s: number, x: number, z: number, far: boolean) => (
     <group position={[x, 0, z]}>{isRC() && <Noodle kind="leg" a0={l[0]} a1={l[1]} l0={SK.T * (1 - l[3])} l1={SK.S} s={s} />}<group rotation={[0, 0, s * l[0]]}>
@@ -560,21 +579,22 @@ export const Character: React.FC<{c: PersonP; f: number; cam: THREE.Vector3; vel
   const drip = (f * 0.004) % 0.09;
   return (
     <group position={c.p} rotation={[0, yaw, 0]}>
-      <mesh geometry={blobGeo} material={blobMat} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, 0]} scale={[0.27 * S, 0.15 * S, 1]} />
+      <mesh geometry={blobGeo} material={blobMat} rotation={[-Math.PI / 2, 0, 0]} position={[0.62 * (c.down ?? 0) * S, 0.006, 0]} scale={[(0.27 + 0.45 * Math.abs(c.down ?? 0)) * S, 0.15 * S, 1]} />
       <group scale={[dir * S / Math.sqrt(p.sq), S * p.sq, S]}>
-        <group position={[0, hipY, 0]}>
+        <group rotation={[0, 0, tip]} position={[0, lift, 0]}><group position={[0, hipY, 0]}>
           {leg(p.lL, sg, hipx[0], Z.lL, side)}
           {leg(p.lR, 1, hipx[1], Z.lR, false)}
           {court && <Part p={skirtTex(c.who, view)} x={p.x} z={0.007} sy={Math.max(0.2, hipY - 0.04) / 0.42} />}
           <group position={[p.x, 0, 0]} rotation={[0, 0, torsoRot]}>
             {L.rc?.cape && <Part p={capeTex(c.who)} z={back ? 0.03 : -0.004} sy={p.tsy} sx={side ? 0.7 : 1} rz={0.035 * Math.sin(f * 0.07 + (c.seed ?? 0)) - (side ? 0.12 : 0)} />}
             <Part p={bodyTex(c.who, view)} z={Z.body} sy={p.tsy} />
-            {arm(p.aL, sg, shx[0], (FACE_ARMS.has(c.act ?? 'idle') || (isRC() && (c.act === 'think' || c.act === 'film'))) && !back ? 0.05 : Z.aL, side, p.stL, p.hL, false)}
-            {arm(p.aR, 1, shx[1], (FACE_ARMS.has(c.act ?? 'idle') || (isRC() && (c.act === 'think' || c.act === 'film'))) && !back ? 0.052 : Z.aR, false, p.stR, p.hR, !!c.basket)}
+            {arm(p.aL, sg, shx[0], (FACE_ARMS.has(c.act ?? 'idle') || (isRC() && (c.act === 'think' || c.act === 'film' || c.act === 'call'))) && !back ? 0.05 : Z.aL, side, p.stL, p.hL, false)}
+            {arm(p.aR, 1, shx[1], (FACE_ARMS.has(c.act ?? 'idle') || (isRC() && (c.act === 'think' || c.act === 'film' || c.act === 'call'))) && !back ? 0.052 : Z.aR, false, p.stR, p.hR, !!c.basket)}
             <group position={[0, SK.NECK * p.tsy + p.sh * 0.6 + p.hy, Z.head]} rotation={[0, 0, p.hd]} scale={[1 / (p.hsq ?? 1), p.hsq ?? 1, 1]}>
               <group position={[0, SK.HC * hk, 0]}>
                 <Part p={headTex(c.who, view, isRC() && c.expr === 'furious' ? '#e0402e' : undefined)} />
-                {isRC() && !back && <Marks c={c} f={f} rx={rx} ry={ry} />}
+                {c.act === 'call' && !back && <Part p={markTex('mobile')} x={rx * 0.97} y={-0.02} z={0.0105} rz={-0.12} />}
+                {isRC() && !back && <group rotation={[0, 0, c.expr === 'cry' ? 0 : -tip]}><Marks c={c} f={f} rx={rx} ry={ry} /></group>}
                 {/* FACES: 3/4 turn - features slide up to ~0.16 m*turn toward the look side and compress; eyes sit low and close under the brows */}
                 {!back && L.rc?.mask && <group position={[side ? 0.24 * rx : 0, 0, 0.002]}><Part p={maskEyesTex(c.who, p.blink || ex.b === 'angry' ? 'thin' : ex.e === 'wide' ? 'wide' : 'mid', p.look * 2, !!c.talk && p.vis !== 'M')} /></group>}
                 {!back && !L.rc?.mask && <group position={[(side ? 0.12 : 0.16) * turn * hk, p.lookY * hk, 0.002]} scale={[hk * (1 - 0.22 * Math.min(1, Math.abs(turn))), hk, 1]}>
@@ -588,7 +608,7 @@ export const Character: React.FC<{c: PersonP; f: number; cam: THREE.Vector3; vel
               </group>
             </group>
           </group>
-        </group>
+        </group></group>
       </group>
     </group>
   );

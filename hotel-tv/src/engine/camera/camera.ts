@@ -12,7 +12,7 @@ export const ASPECT = 9 / 16;
 const D2R = Math.PI / 180;
 import {shotAt, cl, type V3, TOTAL, oldF, realOf, span, shotEndReal, T, SHOT_REAL, END_REAL} from '../core/clock';
 import {stage, velocities} from '../core/staging';
-import {computePose, PersonP} from '../chars/rig';
+import {computePose, downOf, PersonP} from '../chars/rig';
 import {SK, LOOKS, CART_K} from '../chars/charparts';
 import {TAKES, PROPS, KICKS, WHIPS, FLASHES} from '@story/takes';
 import type {Size, Setup, Move, Take} from './takes_api';
@@ -62,7 +62,8 @@ export function charPts(c: PersonP, f: number, cam: THREE.Vector3, vel?: THREE.V
   };
   const hR = arm(p.aR, 1, shx[1], p.stR), hL = arm(p.aL, sg, shx[0], p.stL);
   const right = V(Math.cos(yaw), 0, -Math.sin(yaw)), sx = dir * S / Math.sqrt(p.sq), sy = S * p.sq;
-  const W = (q: [number, number]) => V(c.p[0], c.p[1], c.p[2]).addScaledVector(right, q[0] * sx).add(V(0, q[1] * sy, 0));
+  const [tip, lift] = downOf(c);
+  const W = (v: [number, number]) => { const q = rot(v[0], v[1], tip); return V(c.p[0], c.p[1], c.p[2]).addScaledVector(right, q[0] * sx).add(V(0, (q[1] + lift) * sy, 0)); };
   return {
     head: W(head), top: W(hp(0, topL)), chin: W(hp(0, -ry - 0.01)), cheekL: W(hp(-wHalf, 0)), cheekR: W(hp(wHalf, 0)),
     eyes: W(hp(turn * 0.12 * hk, 0.01)), mouth: W(hp(turn * 0.12 * hk, -0.105 * hk)),

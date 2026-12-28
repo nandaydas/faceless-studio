@@ -1282,13 +1282,14 @@ export function basketTex(): PartTex {
   });
 }
 /** small signs of a feeling, drawn around the head: tear, stream, steam puff, Z, burst line, vein */
-export function markTex(k: 'tear' | 'stream' | 'puff' | 'zed' | 'line' | 'gold' | 'vein'): PartTex {
+export function markTex(k: 'tear' | 'stream' | 'puff' | 'zed' | 'line' | 'gold' | 'vein' | 'mobile'): PartTex {
   return mk('mark:' + k, 0.2, 0.24, 0.1, 0.1, 900, (g) => {
     if (k === 'tear') { g.beginPath(); g.moveTo(0, -0.034); g.bezierCurveTo(0.034, 0.004, 0.026, 0.034, 0, 0.034); g.bezierCurveTo(-0.026, 0.034, -0.034, 0.004, 0, -0.034); g.closePath(); fillInk(g, '#8fd2f4', 0.006); g.beginPath(); ell(g, -0.008, 0.012, 0.005, 0.009); g.fillStyle = '#fff'; g.fill(); }
     if (k === 'stream') { g.beginPath(); g.moveTo(-0.017, -0.06); g.quadraticCurveTo(-0.03, 0.03, -0.024, 0.1); g.quadraticCurveTo(0, 0.128, 0.024, 0.1); g.quadraticCurveTo(0.03, 0.03, 0.017, -0.06); g.closePath(); fillInk(g, '#8fd2f4', 0.006); g.beginPath(); g.moveTo(-0.006, -0.04); g.quadraticCurveTo(-0.014, 0.03, -0.01, 0.09); g.lineWidth = 0.007; g.strokeStyle = '#e8f8ff'; g.stroke(); }
     if (k === 'puff') { const B: [number, number, number][] = [[-0.036, 0.012, 0.03], [0.034, 0.01, 0.032], [0, -0.022, 0.038], [0.004, 0.026, 0.03]]; g.fillStyle = INK; for (const [x, y, r] of B) { g.beginPath(); g.arc(x, y, r + 0.007, 0, 7); g.fill(); } g.fillStyle = '#fbf7f2'; for (const [x, y, r] of B) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.beginPath(); g.arc(0.01, -0.014, 0.018, 2.6, 5.4); g.lineWidth = 0.006; g.strokeStyle = '#c9bccc'; g.stroke(); }
     if (k === 'zed') { for (const [w, c] of [[0.036, INK], [0.02, '#ffffff']] as [number, string][]) { g.beginPath(); g.moveTo(-0.04, -0.044); g.lineTo(0.04, -0.044); g.lineTo(-0.04, 0.044); g.lineTo(0.04, 0.044); g.lineWidth = w; g.strokeStyle = c; g.stroke(); } }
     if (k === 'line' || k === 'gold') for (const [w, c] of [[0.024, INK], [0.012, k === 'gold' ? '#ffd23a' : '#ffffff']] as [number, string][]) { g.beginPath(); g.moveTo(0, -0.034); g.lineTo(0, 0.034); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
+    if (k === 'mobile') { g.beginPath(); g.roundRect(-0.034, -0.082, 0.068, 0.164, 0.014); fillInk(g, '#2b3350', 0.009); g.beginPath(); g.roundRect(-0.023, -0.066, 0.046, 0.12, 0.006); g.fillStyle = '#8fe0ff'; g.fill(); g.beginPath(); g.arc(0, 0.067, 0.006, 0, 7); g.fillStyle = '#dfe6f4'; g.fill(); }
     if (k === 'vein') for (const [w, c] of [[0.02, INK], [0.011, '#e2382e']] as [number, string][]) for (let i = 0; i < 4; i++) { g.save(); g.rotate(i * Math.PI / 2); g.beginPath(); g.moveTo(0.012, 0.042); g.quadraticCurveTo(0.012, 0.012, 0.042, 0.012); g.lineWidth = w; g.strokeStyle = c; g.stroke(); g.restore(); }
   });
 }
