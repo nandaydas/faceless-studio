@@ -4,8 +4,8 @@ import {spawn} from 'node:child_process';
 import {mkdtempSync, existsSync, readFileSync, mkdirSync, writeFileSync, utimesSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {coverShot, clean, framing, script, slugOf, blocked, shotKey, otherScript, lineOutside} from './project.mjs';
-import {parseReply, apply, prompt, readResult, meter, reuse} from './claude.mjs';
+import {coverShot, clean, framing, script, slugOf, folderOf, noCap, blocked, shotKey, otherScript, lineOutside} from './project.mjs';
+import {parseReply, apply, prompt, readResult, meter, reuse, isKind} from './claude.mjs';
 assert.equal(slugOf("Why Doom's Café / ../x?"), 'why-dooms-cafe-x');
 const c = clean({title: 'x', lines: [{text: 'Hi [s9]\nthere', scene: 'nope', who: [{c: 7}], card: {type: 'image', img: '../../secret.png'}}], cast: [{main: 'red;}'}]});
 assert.equal(script(c), '[s1] Hi s9 there\n'); assert.equal(c.lines[0].scene, 'beach'); assert.deepEqual(c.lines[0].who, []); assert.equal(c.lines[0].card.img, ''); assert.equal(c.cast[0].main, '#2f7a8c'); assert.match(blocked(c), /picture/);
@@ -35,6 +35,12 @@ const pl = clean({lines: [{text: 'a', scene: 'p1', cam: 'object'}, {text: 'b', s
 assert.equal(pl.lines[0].scene, 'p1'); assert.equal(pl.lines[1].scene, 'beach'); assert.equal(pl.places[0].wall, 'clay_plaster'); assert.deepEqual(pl.places[0].items, [{what: 'chinese_stool', spot: 'left'}]); assert.equal(pl.places[0].object.height, 2.8); assert.equal(pl.places[0].object.parts[0].copies, 16); assert.equal(pl.places[0].object.parts[0].h, 0.01); assert.deepEqual(clean(pl), pl);
 assert.doesNotMatch(prompt('shots', pl, ''), /helmets|hangar|smoking pod/); assert.notEqual(shotKey(pl, 0), shotKey({...pl, places: [{...pl.places[0], trim: '#ffffff'}]}, 0));
 const twice = reuse([{object: {name: 'Jar', sameAs: 0, height: 2, focus: 0, parts: [{shape: 'vase'}]}}, {object: {name: '', sameAs: 1, height: 1, parts: []}}, {object: {name: 'Gone', sameAs: 9, height: 1, parts: []}}]); assert.deepEqual(twice[1].object.parts, [{shape: 'vase'}]); assert.equal(twice[1].object.height, 1); assert.equal(twice[2].object.parts.length, 0);
+assert.equal(c.lang, 'en'); assert.equal(clean({lang: 'hi'}).lang, 'hi'); assert.equal(clean({lang: 'xx'}).lang, 'en'); assert.equal(folderOf('Why Doom’s Café?'), slugOf('Why Doom’s Café?')); assert.match(folderOf('समय की कहानी'), /^video-[a-z0-9]+$/); assert.match(folderOf('Doom की कहानी'), /^doom-[a-z0-9]+$/); assert.equal(folderOf('?!'), '');
+assert.equal(blocked(clean({lines: [{text: 'उसने कहा।'}]})), ''); assert.match(blocked(clean({lines: [{text: '।?'}]})), /no words/);
+{ const q = clean({lines: [{text: 'वो गिर गया।', cap: ' wo  gir gaya. '}, {text: 'One.', cap: 'x'}, {text: 'क्या?'}]}); assert.deepEqual(q.lines.map((l) => l.cap), ['wo gir gaya.', '', '']); assert.ok(noCap(q)); assert.deepEqual(clean(q), q); assert.doesNotMatch(shotKey(clean({lines: [{text: 'One.'}]}), 0), /"cap"/);
+  const r = apply('captions', q, {captions: ['A', 'B', 'kya?']}); assert.deepEqual(clean(r).lines.map((l) => l.cap), ['wo gir gaya.', '', 'kya?']); assert.ok(!noCap(clean(r))); assert.throws(() => apply('captions', q, {captions: []}), /lost count/); assert.equal(apply('script', q, {title: 't', mood: 'calm', facts: [], lines: ['हाँ।'], captions: ['haan.']}).lines[0].cap, 'haan.'); assert.equal(apply('change', q, {lines: [{}, {}, {}]}).lines[0].cap, 'wo gir gaya.'); }
+for (const k of ['script', 'shots', 'kit', 'cover']) { const q = {...two, lang: 'hi'}; assert.match(prompt(k, q, ''), /Devanagari/); assert.doesNotMatch(prompt(k, two, ''), /Devanagari/); }
+assert.ok(isKind('ideas')); assert.match(prompt('ideas', {about: 'THEME-1', shown: ['SHOWN-1']}, 'NOTE-1'), /NOTE-1[^]*THEME-1[^]*SHOWN-1/);
 const root = mkdtempSync(path.join(tmpdir(), 'studio-')), port = 4990, U = `http://127.0.0.1:${port}`; mkdirSync(path.join(root, 'old-video'));
 const dl = path.join(root, 'Downloads'); mkdirSync(dl); for (const [f, t] of [['old.mp3', 100], ['new.MP3', 200], ['newer.txt', 300]]) { writeFileSync(path.join(dl, f), f.padEnd(2000, '.')); utimesSync(path.join(dl, f), t, t); }
 const s = spawn(process.execPath, ['server.mjs'], {cwd: import.meta.dirname, env: {...process.env, STUDIO_PORT: port, STUDIO_ROOT: root, STUDIO_DOWNLOADS: dl}, stdio: ['ignore', 'pipe', 'inherit']}); await new Promise((r) => s.stdout.once('data', r));
@@ -44,6 +50,7 @@ try {
   assert.equal((await call('/api/projects', 'POST', '{"title":"Old video"}'))[0], 409);   // never takes over a folder it did not make
   const [st, p] = await call('/api/projects', 'POST', '{"title":"My test"}'); assert.equal(st, 200); assert.equal(p.slug, 'my-test');
   assert.equal((await call('/api/projects/my-test', 'PUT', JSON.stringify({...p.project, lines: [{text: 'One two.'}]})))[1].project.lines[0].text, 'One two.');
+  const [hs, hv] = await call('/api/projects', 'POST', JSON.stringify({title: 'पटरी का राज़', topic: 'पटरी', lang: 'hi'})); assert.equal(hs, 200); assert.deepEqual([hv.project.title, hv.project.lang, p.project.lang], ['पटरी का राज़', 'hi', 'en']);
   assert.equal((await call('/api/projects/old-video'))[0], 404); assert.equal((await call('/api/projects/..%2Fx'))[0], 404); assert.equal((await call('/file/my-test/renders/..%2Fstudio.json'))[0], 404); assert.equal((await call('/..%2fserver.mjs'))[0], 404); assert.equal((await call('/x%5C..%5C..%5Cserver.mjs'))[0], 404); assert.equal((await call('/file/my-test/renders/x%5C..%5C..%5Cstudio.json'))[0], 404);   // backslashes are folders on Windows
   await call('/api/projects/my-test/run', 'POST', '{"kind":"preview"}'); await new Promise((r) => setTimeout(r, 200)); assert.match((await call('/api/job'))[1].error, /voice recording/);
   assert.equal((await call('/api/projects/my-test/image', 'POST', 'not a picture'))[0], 400);

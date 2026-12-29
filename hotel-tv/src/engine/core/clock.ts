@@ -13,6 +13,8 @@ export const pop = (t: number) => { t = cl(t); return t < 1 ? 1 + 2.2 * Math.pow
 export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 export type V3 = [number, number, number];
 export const lerp3 = (a: V3, b: V3, t: number) => V(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+/** Hindi text needs a font that has its letters: the first is on every Mac, the second on Windows */
+export const HINDI = /[\u0900-\u097f]/, HINDI_FONT = '"Kohinoor Devanagari", "Nirmala UI", sans-serif';
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9']/g, '');
 
 // ---------- staging clock (old frames) ----------

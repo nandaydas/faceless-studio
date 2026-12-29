@@ -4,7 +4,7 @@ An app for making animated shorts on Mac and Windows: script, voice, scenes, sto
 
 | Folder | What it is |
 |---|---|
-| `studio/` | The app: server, pages, scene template, sound and cover tools |
+| `studio/` | The app: server, pages, scene template, voice and sound tools |
 | `studio/memory.md` | Channel memory that Claude reads before each request |
 | `hotel-tv/` | The render engine (Remotion + Three.js) |
 | `assets/` | The CC0 models, textures and sounds the app uses |
@@ -26,7 +26,7 @@ Close PowerShell, open it again in the folder where you want the app, then:
 git clone https://github.com/nandaydas/faceless-studio.git
 cd faceless-studio\hotel-tv; npm.cmd ci; cd ..
 py -3.12 -m venv "$HOME\.faceless-shorts\venv"; & "$HOME\.faceless-shorts\venv\Scripts\pip" install faster-whisper numpy
-py -3.12 -m venv "$HOME\tools\chatterbox-venv"; & "$HOME\tools\chatterbox-venv\Scripts\pip" install numpy scipy pyloudnorm pillow
+py -3.12 -m venv "$HOME\tools\chatterbox-venv"; & "$HOME\tools\chatterbox-venv\Scripts\pip" install numpy scipy pyloudnorm
 powershell -ExecutionPolicy Bypass -File studio\install.ps1
 ```
 
@@ -40,13 +40,13 @@ brew install node ffmpeg python@3.12
 git clone https://github.com/nandaydas/faceless-studio.git && cd faceless-studio
 (cd hotel-tv && npm ci)
 python3.12 -m venv ~/.faceless-shorts/venv && ~/.faceless-shorts/venv/bin/pip install faster-whisper numpy
-python3.12 -m venv ~/tools/chatterbox-venv && ~/tools/chatterbox-venv/bin/pip install numpy scipy pyloudnorm pillow
+python3.12 -m venv ~/tools/chatterbox-venv && ~/tools/chatterbox-venv/bin/pip install numpy scipy pyloudnorm
 bash studio/install.sh
 ```
 
 Open **Faceless Studio** from `~/Applications`.
 
-The first voice check downloads a small speech model.
+The first voice check downloads a small speech model (about 500 MB). The first Hindi one downloads a bigger one (about 1.6 GB).
 
 ## Check it
 ```bash

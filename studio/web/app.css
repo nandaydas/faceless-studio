@@ -43,3 +43,7 @@ code{background:#131312;padding:2px 6px;border-radius:5px;overflow-wrap:anywhere
 @media(max-width:560px){.steps .next{position:static}.scenes{grid-template-columns:minmax(0,1fr)}.scenes .list{grid-column:1}.scenes .shot{position:static}.shot .phone{max-width:220px}}
 
 .ticks{display:flex;flex-wrap:wrap;gap:6px 14px}.ticks label{display:flex;flex-direction:row;align-items:center;gap:6px;font-weight:400}.ticks input{width:auto;margin:0}
+
+.seg{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}.seg button{background:none;border:0;border-radius:0;color:var(--dim)}.seg button[aria-pressed=true]{background:var(--raise);color:var(--ink);box-shadow:inset 0 -3px var(--key)}.seg button:focus-visible{outline-offset:-3px}
+.ideas{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}.idea{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:var(--r)}.idea h3{font-size:16px;line-height:1.3}.idea button{margin-top:auto;align-self:start}
+.said{display:grid;gap:4px}.said textarea+textarea{color:var(--dim);font-size:14px;padding:5px 11px}

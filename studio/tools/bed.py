@@ -47,7 +47,7 @@ def chuffs(t, d, r0, db0, r1, db1):   # steam engine: one puff per quarter turn,
     u, k = 0.0, 0
     while u < d: q = u / d; noise(t + u, 0.16, db0 + (db1 - db0) * q - (0 if k % 4 == 0 else 4), 180, 1500, 0.008, 0.13); u += 1 / max(1.2, r0 + (r1 - r0) * q); k += 1
 standing = {}   # the train of each place, by the same rule as trainAt in template/land.tsx
-DOWN = re.compile(r'\W*(drop|fall|fell|collaps|faint|toppl|tumbl|slip|trip|crash|down\b)', re.I)
+DOWN = re.compile(r'\W*(drop|fall|fell|collaps|faint|toppl|tumbl|slip|trip|crash|down\b|गिर|फिसल|लुढ|बेहोश)', re.I)
 for i, l in enumerate(P['lines']):
     t = SHOT[f's{i + 1}']; end = SHOT.get(f's{i + 2}', last); k = l['sfx']; d = t + 0.35 * (end - t)   # d: when the main object starts to move, as in template/alive.tsx
     if i: hit(SW[i % len(SW)], t - 0.2, -29 if P['lines'][i - 1]['scene'] == l['scene'] else -21)   # the camera flies on, or into the next place

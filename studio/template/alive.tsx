@@ -1,7 +1,7 @@
 // What keeps a place alive: birds, leaves, rain, smoke, cobwebs, dust where something lands, the main object's own action, and facts written on real things.
 import React, {useMemo} from 'react';
 import * as THREE from 'three';
-import {SHOT_REAL as R, shotEndReal, shotAt, cl, ease, type V3} from './clock14';
+import {SHOT_REAL as R, shotEndReal, shotAt, cl, ease, HINDI, HINDI_FONT, type V3} from './clock14';
 import {WORDS_REAL} from './timeline';
 import {now} from './light';
 import {cv, tx, rnd} from './kit';
@@ -15,7 +15,7 @@ const soft = memo(() => flat({map: canvases().glow, transparent: true, depthWrit
 /** the main object's action starts a third into the line; tools/bed.py uses the same moment for its sound */
 export const FALL = 0.42, startOf = (i: number) => { const a = R[key(i)]; return a + 0.35 * (shotEndReal(key(i)) - a); };
 /** a person who falls starts to go down here and hits the floor FAINT seconds later: on the word that says so ("drops", "collapsed", "went down"), else early in the line. tools/bed.py puts the thud at the same moment */
-const DOWN = /^\W*(drop|fall|fell|collaps|faint|toppl|tumbl|slip|trip|crash|down\b)/i;
+const DOWN = /^\W*(drop|fall|fell|collaps|faint|toppl|tumbl|slip|trip|crash|down\b|गिर|फिसल|लुढ|बेहोश)/i;
 export const FAINT = 0.8, faintAt = (i: number) => { const a = R[key(i)], b = shotEndReal(key(i)), w = WORDS_REAL.find(([q, s]) => s >= a - 0.01 && s < b && DOWN.test(q)); return w ? Math.max(a + 0.15, Math.min(b - 1.1, w[1] - 0.32)) : a + 0.24 * (b - a); };
 const lineNo = (f: number) => Number(shotAt(f).name.slice(1)) - 1;
 /** how far the object has turned since the camera came to this place: it slows to a stop and never jumps back */
@@ -84,10 +84,10 @@ const SHEET: Record<string, {w: number; h: number; ink: string; ink2: string; fo
 })();
 export const signSize = (kind: string) => { const q = SHEET[kind]; return {w: q.w, h: q.h, y: kind === 'plaque' ? 0.5 : 1.42}; };
 const Sign: React.FC<{kind: string; a: string; b: string}> = ({kind, a, b}) => {
-  const q = SHEET[kind], {y} = signSize(kind);
+  const q = SHEET[kind], {y} = signSize(kind), font = HINDI.test(a + b) ? `800 $px ${HINDI_FONT}` : q.font;
   const k = useMemo(() => { const W = 900, H = Math.round((W * q.h) / q.w), [c, g] = cv(W, H), [bx, by, bw, bh] = q.box; q.paint(g, W, H, rnd(41)); g.textAlign = 'center'; g.textBaseline = 'middle';
-    const A = wrap(g, a.toUpperCase(), W * bw, H * bh * (b ? 0.6 : 0.95), H * 0.34, q.font), B = b ? wrap(g, b.toUpperCase(), W * bw, H * bh * 0.34, Math.min(A.px * 0.62, H * 0.13), q.font) : {rows: [], px: 0}, gap = b ? H * 0.045 : 0, total = A.rows.length * A.px * 1.1 + gap + B.rows.length * B.px * 1.1; let at0 = H * (by + bh / 2) - total / 2;
-    for (const [T, col, end] of [[A, q.ink, gap], [B, q.ink2, 0]] as [typeof A, string, number][]) { for (const s of T.rows) { g.font = q.font.replace('$', String(T.px)); if (kind === 'plaque') { g.fillStyle = 'rgba(255,250,240,.6)'; g.fillText(s, W / 2 + 2, at0 + T.px * 0.55 + 3); } g.fillStyle = col; g.fillText(s, W / 2, at0 + T.px * 0.55); at0 += T.px * 1.1; } at0 += end; }
+    const A = wrap(g, a.toUpperCase(), W * bw, H * bh * (b ? 0.6 : 0.95), H * 0.34, font), B = b ? wrap(g, b.toUpperCase(), W * bw, H * bh * 0.34, Math.min(A.px * 0.62, H * 0.13), font) : {rows: [], px: 0}, gap = b ? H * 0.045 : 0, total = A.rows.length * A.px * 1.1 + gap + B.rows.length * B.px * 1.1; let at0 = H * (by + bh / 2) - total / 2;
+    for (const [T, col, end] of [[A, q.ink, gap], [B, q.ink2, 0]] as [typeof A, string, number][]) { for (const s of T.rows) { g.font = font.replace('$', String(T.px)); if (kind === 'plaque') { g.fillStyle = 'rgba(255,250,240,.6)'; g.fillText(s, W / 2 + 2, at0 + T.px * 0.55 + 3); } g.fillStyle = col; g.fillText(s, W / 2, at0 + T.px * 0.55); at0 += T.px * 1.1; } at0 += end; }
     const wood = skinned('#5a3a24', 'wood'), steel = std({color: '#8f959f', metalness: 0.8, roughness: 0.42}), stone = skinned('#8f8880', 'stone'), e = 0.05, wd = (w: number, h: number, d: number, p: V3, r?: V3) => at(rb(w, h, d, 0.015), p, r);
     const frame: Geo[] = kind === 'plaque' ? [wd(q.w + 0.14, q.h + 0.12, 0.2, [0, y, -0.11]), wd(q.w + 0.36, 0.12, 0.42, [0, 0.05, -0.08])] : kind === 'roadsign' ? [at(cyl(0.035, y + q.h * 0.62), [0, (y + q.h * 0.62) / 2, -0.06]), wd(q.w + 0.03, q.h + 0.03, 0.02, [0, y, -0.015])]
       : [...[-1, 1].map((s) => wd(0.075, y + q.h / 2 + 0.12, 0.075, [s * (q.w / 2 - 0.02), (y + q.h / 2 + 0.12) / 2, -0.07])), wd(q.w + 0.12, 0.06, 0.06, [0, y - q.h / 2 - 0.1, -0.07]), wd(q.w - 0.02, q.h - 0.02, 0.035, [0, y, -0.03]), ...(kind === 'scroll' ? [-1, 1].map((s) => at(cyl(0.035, q.w + 0.18), [0, y + (s * q.h) / 2, 0.01], [0, 0, Math.PI / 2])) : kind === 'chalkboard' ? [...[-1, 1].map((s) => wd(q.w + 0.12, 0.07, 0.07, [0, y + (s * q.h) / 2, 0.01])), ...[-1, 1].map((s) => wd(0.07, q.h + 0.06, 0.07, [(s * q.w) / 2, y, 0.01]))] : []), ...[-1, 1].map((s) => wd(0.09, 0.06, 0.5, [s * (q.w / 2 - 0.02), 0.03, -0.06]))];

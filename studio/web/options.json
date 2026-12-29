@@ -1,4 +1,5 @@
-{"scene": {"beach": "Sunny beach", "sea": "Stormy sea with two ships", "hall": "Dark stone hall with shelves of helmets", "workshop": "Amber workshop / hangar", "space": "Outer space, two planets and a pod (no people)", "crash": "Violet crash site with a smoking pod"},
+{"lang": {"en": "English", "hi": "Hindi"},
+"scene": {"beach": "Sunny beach", "sea": "Stormy sea with two ships", "hall": "Dark stone hall with shelves of helmets", "workshop": "Amber workshop / hangar", "space": "Outer space, two planets and a pod (no people)", "crash": "Violet crash site with a smoking pod"},
 "cam": {"wide": "Wide: shows the place", "medium": "Medium: shows the people", "close": "Close: first person's face", "object": "Main object, whole (places made for this video)", "detail": "Main object, one detail very close", "sign": "The sign in the place, close", "sky": "From high above: the whole land", "way": "The railway, road or river, close"},
 "light": {"place": "As the place is", "morning": "Morning", "sunset": "Sunset", "night": "Night", "storm": "Storm, grey", "eerie": "Eerie green"},
 "act": ["idle", "talk", "point", "cross", "shrug", "slump", "cheer", "tired", "wink", "lookSide", "think", "present", "proud", "eureka", "wave", "phone", "carry", "sip", "wipe", "raise", "salute", "fall", "lie"],

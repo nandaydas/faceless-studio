@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import {InkPass, GradeEffect, GradeParams, LensBlur} from '../look/ink';
 import {LOOK_LIGHT, LOOK_FOG, LOOK_CHAR_TINT, LOOK_HALO, LOOK_GRADE, LOOK_BLACK, LOOK_BLOOM, LOOK_NOISE, LOOK_DOF, LOOK_BG, LOOK_PREM, LOOK_COLOUR, todAt, X, XV} from '../look/look';
 import {AOPass, PREM, ColourEffect} from '../look/premium';
-import {TOTAL, shotAt, type V3, warp} from '../core/clock';
+import {HINDI, HINDI_FONT, TOTAL, shotAt, type V3, warp} from '../core/clock';
 import {stage, velocities} from '../core/staging';
 import {camAt, applyCam, flashAt, Cam} from '../camera/camera';
 import * as RIG from '../chars/rig';
@@ -170,12 +170,19 @@ const Caption: React.FC<{f: number; width: number; height: number}> = ({f, width
   const [a, b] = CAPS[ci], end = WORDS[b][2] + 0.6, next = CAPS[ci + 1] ? WORDS[CAPS[ci + 1][0]][1] : 1e9;
   if (t > Math.min(end, next)) return null;
   const txt = WORDS.slice(a, b + 1).map((w) => w[0]).join(' ').replace(/["\u201d\u201c]/g, '').toLowerCase();
-  const k = width / 1080;
+  const k = width / 1080, hi = HINDI.test(txt);   // letter spacing would tear the line that joins Hindi letters
   return (
     <div style={{position: 'absolute', left: 0, right: 0, top: height * 0.703, transform: 'translateY(-50%)', textAlign: 'center',
-      fontFamily: '"Archivo Black", Impact, sans-serif', fontSize: 74 * k, lineHeight: 1.1, color: '#fff', letterSpacing: 0.5 * k,
+      fontFamily: hi ? HINDI_FONT : '"Archivo Black", Impact, sans-serif', fontWeight: hi ? 800 : undefined, fontSize: 74 * k, lineHeight: 1.1, color: '#fff', letterSpacing: hi ? 0 : 0.5 * k,
       WebkitTextStroke: `${11 * k}px #000`, paintOrder: 'stroke fill', textShadow: `0 ${4 * k}px 0 rgba(0,0,0,.5)`, padding: `0 ${50 * k}px`}}>{txt}</div>
   );
+};
+
+/** the few big words on a thumbnail, inside the middle 3:4, which is what the profile grid shows */
+const Words: React.FC<{text: string; k: number}> = ({text, k}) => {
+  const font = HINDI.test(text) ? `800 100px ${HINDI_FONT}` : '100px Impact, sans-serif', g = document.createElement('canvas').getContext('2d')!; g.font = font;
+  const px = Math.max(60, Math.min(170, 90000 / g.measureText(text).width)) * k;
+  return <div style={{position: 'absolute', left: 0, right: 0, top: 270 * k, textAlign: 'center', whiteSpace: 'nowrap', font: font.replace('100px', `${px}px/1.2`), color: '#ffd23a', WebkitTextStroke: `${px / 5.5}px #000`, paintOrder: 'stroke fill'}}>{text}</div>;
 };
 
 // ---------- main ----------
@@ -187,7 +194,7 @@ export const Video: React.FC = () => {
   const [h] = useState(() => delayRender('fonts'));
   useEffect(() => { fontsReady.then(() => { setReady(true); continueRender(h); }); }, [h]);
   if (!ready) return null;
-  const dz = dissolveAt(f), sound = !(getInputProps() as any).frames, voice = sound && (getInputProps() as any).voice !== false;   // single pictures need no sound, and the bed may not be mixed yet
+  const dz = dissolveAt(f), sound = !(getInputProps() as any).frames, words = String((getInputProps() as any).words ?? '').trim().toUpperCase(), voice = sound && (getInputProps() as any).voice !== false;   // single pictures need no sound, and the bed may not be mixed yet
   // 05 v7 dissolve: the outgoing shot's last frame underneath, the new shot fades in over it (captions stay on top at full strength).
   // Audio lives here, at a fixed place in the tree, so the two-layer frames never remount it.
   return (<AbsoluteFill style={{backgroundColor: '#000'}}>
@@ -195,6 +202,7 @@ export const Video: React.FC = () => {
     {sound && AUDIO.bed && <Audio src={staticFile(AUDIO.bed)} />}
     {dz && <Inner key="out" f={warp((dz.cf - 1) / 30) * 30} rt={(dz.cf - 1) / 30} width={width} height={height} bare on={f - dz.cf + 1} />}
     <Inner key="cur" f={warp(f / 30) * 30} rt={f / 30} width={width} height={height} fade={dz ? dz.a : 1} />
+    {words && <Words text={words} k={width / 1080} />}
   </AbsoluteFill>);
 };
 /** 05 v7 (RC cross-dissolves place / time changes): every take's first key is a cut; story look DISSOLVE = frames (0 = all hard cuts),

@@ -18,7 +18,7 @@ jobs:
       - run: cd hotel-tv; npm ci
       - run: |
           python -m venv "$HOME\.faceless-shorts\venv"; & "$HOME\.faceless-shorts\venv\Scripts\pip" install -q faster-whisper numpy
-          python -m venv "$HOME\tools\chatterbox-venv"; & "$HOME\tools\chatterbox-venv\Scripts\pip" install -q numpy scipy pyloudnorm pillow
+          python -m venv "$HOME\tools\chatterbox-venv"; & "$HOME\tools\chatterbox-venv\Scripts\pip" install -q numpy scipy pyloudnorm
       - run: node studio/test.mjs
       - name: Start menu shortcut and launcher
         run: |

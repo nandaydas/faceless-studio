@@ -10,11 +10,12 @@ or missed share the time between their matched neighbours, by length. Also write
 No Whisper (not installed, or its model can't download)? After voice.py the line times are exact anyway, so each
 line's words are spread inside it by length, with pauses at commas and full stops (within ~0.1-0.2 s of the speech).
 """
-import argparse, json, re, subprocess
+import argparse, json, re, subprocess, unicodedata
 from difflib import SequenceMatcher
 from pathlib import Path
 
-norm = lambda w: re.sub(r'[^a-z0-9]+', '', w.lower())
+# Hindi is compared by its letters without vowel signs: Whisper and people spell those differently
+norm = lambda w: re.sub(r'[^a-z0-9\u0905-\u0939\u0966-\u096f]+', '', unicodedata.normalize('NFD', w.lower()))
 
 
 def align(script_words, heard, t0, t1):

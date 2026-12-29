@@ -5,7 +5,7 @@ import {spawn} from 'node:child_process';
 import {promises as fs, existsSync, createReadStream, statSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {clean, framing, coverShot, slugOf, script, blocked, shotKey, otherScript, lineOutside, newestAudio} from './project.mjs';
+import {clean, framing, coverShot, folderOf, script, blocked, shotKey, otherScript, lineOutside, newestAudio, noCap} from './project.mjs';
 import * as claude from './claude.mjs';
 const PORT = Number(process.env.STUDIO_PORT) || 4977, HERE = import.meta.dirname, ROOT = process.env.STUDIO_ROOT || path.dirname(HERE), ENGINE = path.join(path.dirname(HERE), 'hotel-tv');
 const WIN = process.platform === 'win32', python = (venv) => path.join(os.homedir(), venv, WIN ? 'Scripts/python.exe' : 'bin/python'), PY_VOICE = python('.faceless-shorts/venv'), PY = python('tools/chatterbox-venv'), MEM = path.join(HERE, 'memory.md'), USED = path.join(HERE, 'usage.jsonl');
@@ -33,6 +33,7 @@ async function casts(slug) {
   for (const f of all) { const p = await json(f); if (p?.cast?.length && out.push({video: p.title, cast: clean(p).cast}) === 5) break; }
   return out;
 }
+const past = async (slug) => `Videos already made (don't repeat a topic): ${(await Promise.all((await ls(ROOT)).filter((s) => s !== slug && /^[a-z0-9-]+$/.test(s) && ['renders', 'studio.json'].some((f) => existsSync(path.join(ROOT, s, f)))).map(async (s) => (await json(path.join(ROOT, s, 'studio.json')))?.title ?? s.replaceAll('-', ' ')))).join(', ')}`;
 // ---- one job at a time: rendering uses the whole computer ----
 let job = null;
 const view = () => job && {slug: job.slug, kind: job.kind, step: job.step, pct: job.pct, state: job.state, error: job.error, notes: job.notes, id: job.id};
@@ -55,7 +56,7 @@ async function build(slug, p) {   // voice timing, then the story folder the eng
   await fs.writeFile(path.join(S, 'script.txt'), text); await fs.writeFile(path.join(S, 'project.json'), JSON.stringify({id: slug, ...p}));
   if ((await json(report))?.text !== text) { step('Listening to the voice'); const {out} = await run(PY_VOICE, [path.join(HERE, 'tools/align.py'), path.join(D, 'voice', take), D]); await write(report, JSON.stringify({...JSON.parse(out.trim().split('\n').at(-1)), text})); }
   if (otherScript(await json(report))) throw new Oops('This recording says something else than the script. It looks like the voice of another video. Add the right recording on the Voice page.');
-  await run(PY_VOICE, [path.join(ENGINE, 'src/engine/tools/timeline.py'), path.join(S, 'script.txt'), path.join(D, 'words.json'), path.join(D, 'public/voice.wav'), path.join(S, 'timeline.ts')]);
+  await run(PY_VOICE, [path.join(ENGINE, 'src/engine/tools/timeline.py'), path.join(S, 'script.txt'), path.join(D, 'words.json'), path.join(D, 'public/voice.wav'), path.join(S, 'timeline.ts'), ...(p.lines.some((l) => l.cap) ? [path.join(S, 'project.json')] : [])]);
   const tl = await fs.readFile(path.join(S, 'timeline.ts'), 'utf8'), out = lineOutside(Object.values(JSON.parse(tl.match(/SHOT_REAL[^=]*= (\{.*?\});/)[1])), Number(tl.match(/VOICE_END = ([\d.]+)/)[1]) - 1);   // the last second is silence
   if (out) throw new Oops(`Line ${out} is not in the recording, or it was read in another order. Record the whole script again, or change the line.`);
   const pub = path.join(ENGINE, 'public', slug); await link(pub, path.join(D, 'public')); if ((await fs.realpath(pub)) !== (await fs.realpath(path.join(D, 'public')))) throw new Oops(`Another video already uses the name ${slug}.`);
@@ -89,9 +90,9 @@ const JOBS = {
     if (!p.cover) { step('Claude designs the thumbnail'); try { const r = await askClaude(slug, 'cover', p, await fs.readFile(MEM, 'utf8')); p = await save(slug, claude.apply('cover', await load(slug), r)); } catch (e) { job.notes.push(`Claude could not design the thumbnail, so it shows a line of the video. ${e.message}`); } }
     if (job.stop) throw new Oops('Stopped.');
     const q = p.cover ? p : {...p, cover: {...(p.lines.find((l) => l.who.length > 1) ?? p.lines[0]), words: ''}}, S = await build(slug, p); step('Drawing the thumbnail');
-    const t = [...Object.values(await starts(S)), await voiceEnd(S)], c = coverShot(q, p.lines.map((_, i) => t[i + 1] - t[i])), png = path.join(D, 'work/cover.png');
-    await build(slug, c.p); await remotion(S, ['still', 'src/index.ts', 'Video', png, `--frame=${Math.round((t[c.i] + (t[c.i + 1] - t[c.i]) * 0.6) * 30)}`, '--props={"exp":"nocap"}']); await build(slug, p);
-    await run(PY, [path.join(HERE, 'tools/cover.py'), png, path.join(D, 'renders/cover.jpg'), q.cover.words]);
+    const t = [...Object.values(await starts(S)), await voiceEnd(S)], c = coverShot(q, p.lines.map((_, i) => t[i + 1] - t[i])), jpg = path.join(D, 'work/cover.jpg');
+    await build(slug, c.p); await remotion(S, ['still', 'src/index.ts', 'Video', jpg, '--image-format=jpeg', '--jpeg-quality=93', `--frame=${Math.round((t[c.i] + (t[c.i + 1] - t[c.i]) * 0.6) * 30)}`, `--props=${JSON.stringify({exp: 'nocap', words: q.cover.words})}`]); await build(slug, p);
+    await move(jpg, path.join(D, 'renders/cover.jpg'));
     for (const f of ['cover_1.jpg', 'cover_2.jpg', 'youtube_1280x720.jpg']) if (existsSync(path.join(D, 'renders', f))) await move(path.join(D, 'renders', f), path.join(D, 'work', f));   // made by older versions of the app
   },
   async final(slug, p, D) {
@@ -102,11 +103,17 @@ const JOBS = {
 await JOBS.cover(slug, p, D); await fs.writeFile(path.join(D, 'renders/posting-kit.md'), kitText(p, name));
   },
 };
+/** writes the captions of Hindi lines that have none yet; without them the captions show the Hindi letters */
+async function hinglish(slug, p) {
+  if (!noCap(p)) return p; step('Claude writes the Hinglish captions');
+  try { const {lines} = claude.apply('captions', p, await askClaude(slug, 'captions', p, await fs.readFile(MEM, 'utf8'))), now = await load(slug); return await save(slug, {...now, lines: now.lines.map((l, i) => (l.text === lines[i]?.text && !l.cap ? {...l, cap: lines[i].cap} : l))}); }
+  catch (e) { job.notes.push(`Claude could not write the Hinglish captions, so they show Hindi letters. ${e.message}`); return p; }
+}
 async function start(slug, kind, line) {
   if (job?.state === 'running') throw new Oops('Another job is still running. Wait for it or stop it.', 409);
   const j = job = {id: Date.now(), slug, kind, state: 'running', step: 'Starting', pct: null, error: '', notes: [], stop: false};   // claimed before the first await, so two clicks can't start two jobs
   try { const p = await load(slug), why = blocked(p), D = dir(slug); if (why) throw new Oops(why); if (kind === 'still' && !(line >= 0 && line < p.lines.length)) throw new Oops('Unknown line.'); await fs.mkdir(path.join(D, 'work'), {recursive: true}); await fs.writeFile(path.join(D, 'work/log.txt'), '');
-    JOBS[kind](slug, p, D, line).then(() => { j.state = 'done'; }, (e) => { j.state = 'failed'; j.error = e.message; });
+    (async () => JOBS[kind](slug, await hinglish(slug, p), D, line))().then(() => { j.state = 'done'; }, (e) => { j.state = 'failed'; j.error = e.message; });
   } catch (e) { j.state = 'failed'; j.error = e.message; throw e; }
   return view();
 }
@@ -138,9 +145,10 @@ async function api(req, parts, q) {
   if (what === 'job') { if (m === 'DELETE' && job?.state === 'running') { job.stop = true; if (job.child) try { WIN ? spawn('taskkill', ['/pid', job.child.pid, '/T', '/F'], {windowsHide: true}).on('error', console.error) : process.kill(-job.child.pid, 'SIGTERM'); } catch {} } return view(); }
   if (what === 'memory') { if (m === 'PUT') await write(MEM, String((await data(req)).text ?? '').slice(0, 60000)); if (m === 'POST') { const note = String((await data(req)).note ?? '').replace(/\s+/g, ' ').trim().slice(0, 500); if (note) await fs.appendFile(MEM, `- ${note}\n`); } return {text: await memory()}; }
   if (what === 'usage') return usage(q.get('slug'));
+  if (what === 'ideas' && m === 'POST') { const d = await data(req); return askClaude('', 'ideas', {about: String(d.about ?? '').slice(0, 500), shown: (Array.isArray(d.shown) ? d.shown : []).slice(-40).map((x) => String(x).slice(0, 100))}, `${await memory()}\n${await past()}`); }
   if (what !== 'projects') throw new Oops('Not found.', 404);
   if (!slug) {
-    if (m === 'POST') { const d = await data(req), title = String(d.title ?? '').trim(), s = slugOf(title); if (!s) throw new Oops('Give the video a name with letters or numbers.'); if (existsSync(dir(s)) || existsSync(path.join(ENGINE, 'public', s))) throw new Oops('A folder with that name already exists. Pick another name.', 409); await fs.mkdir(dir(s)); await save(s, {title, topic: d.topic, lines: [], cast: []}); return info(s); }
+    if (m === 'POST') { const d = await data(req), title = String(d.title ?? '').trim(), s = folderOf(title); if (!s) throw new Oops('Give the video a name with letters or numbers.'); if (existsSync(dir(s)) || existsSync(path.join(ENGINE, 'public', s))) throw new Oops('A folder with that name already exists. Pick another name.', 409); await fs.mkdir(dir(s)); await save(s, {title, topic: d.topic, lang: d.lang, lines: [], cast: []}); return info(s); }
     const out = []; for (const s of await ls(ROOT)) if (/^[a-z0-9-]+$/.test(s) && existsSync(path.join(ROOT, s, 'studio.json'))) out.push({...await info(s), at: statSync(path.join(ROOT, s, 'studio.json')).mtimeMs});
     return out.sort((a, b) => b.at - a.at);
   }
@@ -166,7 +174,7 @@ async function api(req, parts, q) {
   if (sub === 'run') { if (!Object.hasOwn(JOBS, d.kind)) throw new Oops('Unknown job.'); return start(slug, d.kind, d.line); }
   if (sub === 'claude') {
     if (!claude.isKind(d.kind)) throw new Oops('Unknown request.'); if (d.kind !== 'script' && !p.lines.length) throw new Oops('Write the script first.');
-    const past = (await Promise.all((await ls(ROOT)).filter((s) => s !== slug && /^[a-z0-9-]+$/.test(s) && existsSync(path.join(ROOT, s, 'renders'))).map(async (s) => (await json(path.join(ROOT, s, 'studio.json')))?.title ?? s.replaceAll('-', ' ')))).join(', '), mem = `${await memory()}\nVideos already made (don't repeat a topic): ${past}${d.kind === 'shots' ? `\nCharacters of the newest other videos. Never use one of them again, nor the same mix of cut, hat and colours, unless this story is a part of the same story or has the same theme and period: then bring back exactly those characters, unchanged. ${JSON.stringify(await casts(slug))}` : ''}`;
+    const mem = `${await memory()}\n${await past(slug)}${d.kind === 'shots' ? `\nCharacters of the newest other videos. Never use one of them again, nor the same mix of cut, hat and colours, unless this story is a part of the same story or has the same theme and period: then bring back exactly those characters, unchanged. ${JSON.stringify(await casts(slug))}` : ''}`;
     const q2 = d.kind !== 'change' ? p : {...p, request: String(d.request ?? '').trim().slice(0, 4000), times: Object.values(JSON.parse((await fs.readFile(path.join(D, 'story/timeline.ts'), 'utf8').catch(() => '')).match(/SHOT_REAL[^=]*= (\{.*?\});/)?.[1] ?? '{}'))};
     if (d.kind === 'change' && !q2.request) throw new Oops('Write what you want changed first.');
     const r = await askClaude(slug, d.kind, q2, mem); if (d.kind === 'learn') return {lessons: r.lessons};

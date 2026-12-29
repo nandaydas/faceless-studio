@@ -9,6 +9,11 @@ const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f]/g,
 const col = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
 const arr = (v) => (Array.isArray(v) ? v : []);
 export const slugOf = (t) => String(t).normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/['"]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
+/** the folder name of a new video; a name in another alphabet leaves too little to go by, so it gets a number too */
+export const folderOf = (t) => (/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(t) ? `${slugOf(t).slice(0, 38) || 'video'}-${Date.now().toString(36)}` : slugOf(t));
+/** a Hindi voice line: its words on screen are Hinglish, kept in cap */
+export const isHindi = (t) => /[\u0900-\u097f]/.test(t);
+export const noCap = (p) => p.lines.some((l) => isHindi(l.text) && !l.cap);
 export const KIT = ['ytTitle', 'ytDescription', 'ytTags', 'caption', 'pinned', 'igPoll', 'fbPoll', 'notes'];
 /** a line with a sign shows it once from close by */
 const seen = (l) => (l.sign.kind !== 'none' && O.own.includes(l.scene) && ![l.cam, l.then].includes('sign') ? {...l, then: 'sign'} : l);
@@ -30,10 +35,10 @@ export function clean(p) {
     shifts: arr(l.shifts).filter((q) => Number.isInteger(q?.part) && q.part >= 0 && q.part < (at(l)?.object?.parts.length ?? 0)).slice(0, 24).map((q) => ({part: q.part, ...Object.fromEntries(['x', 'y', 'z'].map((k) => [k, num(q[k], -5, 5, 0)])), ...Object.fromEntries(['rx', 'ry', 'rz'].map((k) => [k, num(q[k], -1080, 1080, 0)])), size: num(q.size, 0.05, 4, 1), heat: num(q.heat, 0, 1, 0), hinge: pick(q.hinge, O.hinge)})), move: pick(l.move, O.move), fx: [...new Set(arr(l.fx))].filter((k) => Object.hasOwn(O.fx, k)).slice(0, 3), light: pick(l.light, O.light), zoom: Math.min(1.4, Math.max(0.8, Number(l.zoom) || 1)), sfx: pick(l.sfx, O.sfx),
     who: arr(l.who).slice(0, 3).map((q) => ({c: Math.trunc(Number(q.c)) || 0, act: pick(q.act, O.act), expr: pick(q.expr, O.expr)})).filter((q) => q.c >= 0 && q.c < cast.length),
     sign: {kind: str(l.sign?.a, 40).trim() ? pick(l.sign.kind, O.sign) : 'none', a: str(l.sign?.a, 40), b: str(l.sign?.b, 60)}});
-  const lines = arr(p.lines).slice(0, 40).map((l) => ({text: str(l.text, 400).replace(/[[\]\n]/g, ' ').replace(/\s+/g, ' ').trim(), ...shot(l),
+  const lines = arr(p.lines).slice(0, 40).map((l) => ({text: str(l.text, 400).replace(/[[\]\n]/g, ' ').replace(/\s+/g, ' ').trim(), cap: isHindi(l.text) ? str(l.cap, 400).replace(/\s+/g, ' ').trim() : '', ...shot(l),
     card: {type: pick(l.card?.type, O.card), img: /^img-[a-z0-9]+\.(png|jpg|webp)$/.test(l.card?.img) ? l.card.img : ''}})).map(seen);
   const pair = (v, a, b, n = 40) => [str(v?.[0] ?? a, n), str(v?.[1] ?? b, n)];
-  return {title: str(p.title, 100), topic: str(p.topic, 1000), mood: pick(p.mood, O.mood), lines, cast, places, facts: arr(p.facts).slice(0, 20).map((x) => str(x, 300)), draft: str(p.draft, 8000),
+  return {title: str(p.title, 100), topic: str(p.topic, 1000), lang: pick(p.lang, O.lang), mood: pick(p.mood, O.mood), lines, cast, places, facts: arr(p.facts).slice(0, 20).map((x) => str(x, 300)), draft: str(p.draft, 8000),
     signs: {works: pair(p.signs?.works, 'ANVIL', 'WORKS', 14), pod: pair(p.signs?.pod, 'PAPER', 'BOAT CO.', 14)}, cover: p.cover && typeof p.cover === 'object' ? {...shot(p.cover), then: 'none', move: 'none', shifts: [], words: str(p.cover.words, 16)} : null,   // the thumbnail: one picture of its own; null until Claude has designed it
     kit: Object.fromEntries(KIT.map((k) => [k, str(p.kit?.[k], 5000)]))};
 }
@@ -44,7 +49,7 @@ const flight = (L, i) => { let a = i, b = i; while (a && L[a - 1].scene === L[i]
 /** what earlier lines in this place left moved: parts of the main object, and the train */
 const before = (p, i) => { const a = p.lines.slice(0, i).filter((l) => l.scene === p.lines[i].scene && (l.train !== 'none' || l.shifts.length)).map((l) => [l.train, l.shifts]); return a.length ? [a] : []; };
 /** everything that changes how line i looks: a drawn picture is up to date while this stays the same */
-export const shotKey = (p, i) => JSON.stringify([i, p.lines[i], flight(p.lines, i).map((l) => [l.who.map((q) => [q, p.cast[q.c]]), l.cam, l.then, l.move, l.fx, ...(l.train !== 'none' || l.shifts.length ? [l.train, l.shifts] : [])]), p.places?.[O.own.indexOf(p.lines[i].scene)] ?? p.signs, p.lines.slice(0, i).some((l) => l.scene === p.lines[i].scene && l.move === 'drop'), ...before(p, i), signOf(p.lines, i)], (k, v) => (((k === 'then' || k === 'land' || k === 'way' || k === 'train') && v === 'none') || (k === 'shifts' && !v.length) ? undefined : v));   // pictures drawn before second views existed stay up to date
+export const shotKey = (p, i) => JSON.stringify([i, p.lines[i], flight(p.lines, i).map((l) => [l.who.map((q) => [q, p.cast[q.c]]), l.cam, l.then, l.move, l.fx, ...(l.train !== 'none' || l.shifts.length ? [l.train, l.shifts] : [])]), p.places?.[O.own.indexOf(p.lines[i].scene)] ?? p.signs, p.lines.slice(0, i).some((l) => l.scene === p.lines[i].scene && l.move === 'drop'), ...before(p, i), signOf(p.lines, i)], (k, v) => (((k === 'then' || k === 'land' || k === 'way' || k === 'train') && v === 'none') || (k === 'shifts' && !v.length) || (k === 'cap' && !v) ? undefined : v));   // pictures drawn before second views existed stay up to date
 /** the project with the thumbnail's picture in place of its longest line (given the length of each line), and which line that is */
 export function coverShot(p, secs) {
   const i = secs.indexOf(Math.max(...secs)), {words, ...c} = p.cover;   // nobody is caught halfway through a fall
@@ -61,7 +66,7 @@ export function newestAudio(folder) {
 /** the first line (from 1) that starts at or after the end of the recording, or before the line above it; 0 = all fit */
 export const lineOutside = (starts, end) => starts.findIndex((t, i) => t >= end || (i > 0 && t <= starts[i - 1])) + 1;
 /** why a project can't be rendered yet ('' = it can) */
-export const blocked = (p) => !p.lines.length ? 'Write the script first.' : p.lines.some((l) => !/[a-z0-9]/i.test(l.text)) ? `Line ${p.lines.findIndex((l) => !/[a-z0-9]/i.test(l.text)) + 1} has no words.` : p.lines.some((l) => l.card.type === 'image' && !l.card.img) ? `Line ${p.lines.findIndex((l) => l.card.type === 'image' && !l.card.img) + 1} has a picture card but no picture.` : '';
+export const blocked = (p) => !p.lines.length ? 'Write the script first.' : p.lines.some((l) => !/[\p{L}\p{N}]/u.test(l.text)) ? `Line ${p.lines.findIndex((l) => !/[\p{L}\p{N}]/u.test(l.text)) + 1} has no words.` : p.lines.some((l) => l.card.type === 'image' && !l.card.img) ? `Line ${p.lines.findIndex((l) => l.card.type === 'image' && !l.card.img) + 1} has a picture card but no picture.` : '';
 const SEAT = ['ls_boat', 'ls_cap1', 'ls_cap2', 'ls_cap3', 'ls_v1', 'ls_ran'], WHAT = {FGBLOCK: 'stands in front of what the camera shows', OCCL: 'is partly hidden behind something', CROP: 'is cut off by the edge of the picture', FLOOR: 'does not stand on the floor', CAMIN: 'the camera goes through something', CAMFACE: 'the camera comes too close to a face'};   // SEAT: same order as in template/stage.ts
 /** the framing check's report in plain words: when it happens and to whom; '' when it found nothing. The full report is in work/log.txt */
 export const framing = (out, cast) => { const all = [...out.matchAll(/^FAIL\s+(\w+).*?\sf(\d+)-(\d+)\s+(.*)$/gm)].map(([, kind, a, , msg]) => { const s = Math.floor(a / 30), who = cast[SEAT.findIndex((q) => msg.includes(q))]?.name; return `at ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} ${who && !kind.startsWith('CAM') ? who + ' ' : ''}${WHAT[kind] ? (who || kind.startsWith('CAM') ? '' : 'something ') + WHAT[kind] : 'something looks odd'}`; }); return all.length ? `Your video is finished. Have a look: ${[...new Set(all)].slice(0, 3).join(', and ')}. If it bothers you, ask for a change.` : ''; };
