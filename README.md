@@ -57,3 +57,6 @@ node studio/test.mjs
 
 ## Credits
 All CC0: models and textures from [Poly Haven](https://polyhaven.com), sounds from [Kenney](https://kenney.nl) and [OpenGameArt](https://opengameart.org).
+
+## License
+The code is [MIT](LICENSE). The app also installs [Remotion](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md), which has its own license: free for individuals and small teams, paid for larger companies.
