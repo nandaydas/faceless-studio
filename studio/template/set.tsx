@@ -1,7 +1,9 @@
 // Set entrypoint, and the user's own picture when a line has one.
 import React, {useMemo} from 'react';
+import * as THREE from 'three';
+import {useFrame} from '@react-three/fiber';
 import {Img, staticFile} from 'remotion';
-import {X} from '../../hotel-tv/src/engine/look/look';
+import {X} from '../../engine/src/engine/look/look';
 import {cl, pop, SHOT_REAL as R, shotEndReal, shotAt, TOTAL} from './clock14';
 import type {Stage} from './stage';
 import {useSets, World} from './sets';
@@ -11,7 +13,9 @@ import {BEACH, SEA, VAULT, HANG} from './places';
 const originOf = (s: Scene): [number, number, number] => (placeNo(s) >= 0 ? ownAt(placeNo(s)) : [{beach: BEACH[0], sea: SEA[0], hall: VAULT[0], workshop: HANG[0]}[s as string] ?? 0, 0, 0]);
 export const AUDIO: {voice: string | null; bed: string | null} = {voice: P.id + '/voice.wav', bed: P.id + '/bed.wav'};
 export const useSetData = () => { const w = useSets(); return useMemo(() => ({w}), [w]); };
-export const SetBefore: React.FC<any> = ({d, st, f}: {d: ReturnType<typeof useSetData>; st: Stage; f: number}) => <><World d={d.w} st={st} f={f} />{st.where !== 'space' && <Alive p={originOf(lineOf(shotAt(f).name).scene)} f={f} />}</>;
+/** the engine's sun is off in these videos (look.ts): without this it still draws the whole place into a 128 MB shadow map every frame */
+const NoDarkShadow: React.FC = () => { useFrame(({scene}) => { for (const o of scene.children) { const l = o as THREE.DirectionalLight; if (l.isDirectionalLight && l.shadow.mapSize.x > 1024) l.castShadow = l.intensity !== 0; } }); return null; };
+export const SetBefore: React.FC<any> = ({d, st, f}: {d: ReturnType<typeof useSetData>; st: Stage; f: number}) => <><NoDarkShadow /><World d={d.w} st={st} f={f} />{st.where !== 'space' && <Alive p={originOf(lineOf(shotAt(f).name).scene)} f={f} />}</>;
 export const SetAfter: React.FC<any> = () => null;
 /** the picture carries the story: no titles, labels or fact boxes; only a picture the user added is laid over it */
 export const Hud: React.FC<{f: number; width: number; height: number}> = ({f, width, height}) => {

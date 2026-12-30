@@ -1,5 +1,5 @@
 // bastion: violet crash world, amber workshop, blue-black space, green vault, slate sea, sunny beach. Every set brings its own lamps.
-import type {Tod} from '../../hotel-tv/src/engine/look/look';
+import type {Tod} from '../../engine/src/engine/look/look';
 import {SHOT_REAL as R} from './timeline';
 import {stage} from './stage';
 import {P, key, placeNo, ownAt, lineOf, landOf, type Line} from './project';

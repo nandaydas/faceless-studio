@@ -5,7 +5,7 @@ import {useThree} from '@react-three/fiber';
 import * as THREE from 'three';
 import {now} from './light';
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js';
-import type {V3} from '../../hotel-tv/src/engine/core/clock';
+import type {V3} from '../../engine/src/engine/core/clock';
 const L = 3, HP = Math.PI / 2;
 const MIRROR = {name: 'floorShine', uniforms: {tDiffuse: {value: null}, color: {value: null}, textureMatrix: {value: null}, uK: {value: 0.5}, uB: {value: 0.012}},
   vertexShader: 'uniform mat4 textureMatrix; varying vec4 vU; varying vec3 vW; varying vec2 vQ; void main(){ vQ = uv; vU = textureMatrix * vec4(position,1.); vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',

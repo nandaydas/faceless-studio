@@ -1,7 +1,7 @@
 // bastion v2: the two company emblems, and the modelled dressing of each place.
 import React from 'react';
 import * as THREE from 'three';
-import type {V3} from '../../hotel-tv/src/engine/core/clock';
+import type {V3} from '../../engine/src/engine/core/clock';
 import {cv, tx, txt, rnd} from './kit';
 import {P} from './project';
 import {at, rb, merge, cyl, Me, HP, plane, std, lit, drape, Glow, Point, type Geo} from './geo';

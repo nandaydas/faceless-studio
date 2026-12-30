@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {now, lampCol} from './light';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type {V3} from '../../hotel-tv/src/engine/core/clock';
+import type {V3} from '../../engine/src/engine/core/clock';
 import {cv, tx, rnd} from './kit';
 export const L = 3, HP = Math.PI / 2;
 export type Geo = THREE.BufferGeometry;
@@ -37,7 +37,7 @@ const Glow: React.FC<{p: V3; s: [number, number]; c: string; o: number; r?: V3}>
 const Live: React.FC<{w: number; h: number; p: V3; s: [number, number]; draw: (g: CanvasRenderingContext2D, w: number, h: number) => void}> = ({w, h, p, s, draw}) => { const o = useMemo(() => { const [c, g] = cv(w, h), t = tx(c); return {g, t, m: new THREE.MeshBasicMaterial({map: t, toneMapped: false})}; }, [w, h]); draw(o.g, w, h); o.t.needsUpdate = true; return <Me g={plane} m={o.m} p={p} s={[s[0], s[1], 1]} cast={false} />; };
 const Point: React.FC<{p: V3; i: number; c: string; d?: number}> = ({p, i, c, d = 8}) => <pointLight position={p} intensity={i * now.pt} color={c} distance={d} decay={1.6} />;
 /** the one shadow-casting lamp of a room */
-const Key: React.FC<{p: V3; to: V3; i: number; c: string; a?: number}> = ({p, to, i, c, a = 0.85}) => { const t = useMemo(() => { const o = new THREE.Object3D(); o.position.set(...to); return o; }, []); return <><primitive object={t} /><spotLight position={p} target={t} angle={a} penumbra={0.9} intensity={i * now.key[0]} decay={1.3} distance={22} color={lampCol(c)} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0005} shadow-normalBias={0.02} shadow-radius={7} shadow-camera-near={0.5} shadow-camera-far={22} /></>; };
+const Key: React.FC<{p: V3; to: V3; i: number; c: string; a?: number; d?: number}> = ({p, to, i, c, a = 0.85, d = 22}) => { const t = useMemo(() => { const o = new THREE.Object3D(); o.position.set(...to); return o; }, []); return <><primitive object={t} /><spotLight position={p} target={t} angle={a} penumbra={0.9} intensity={i * now.key[0]} decay={1.3} distance={d} color={lampCol(c)} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0005} shadow-normalBias={0.02} shadow-radius={7} shadow-camera-near={0.5} shadow-camera-far={22} /></>; };
 const quilt = (w: number, h: number, nx: number, ny: number, x = 0, y = 0, z = 0) => { const o: Geo[] = [], a = w / nx, b = h / ny; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) o.push(at(rb(a - 0.05, b - 0.05, 0.14, 0.065), [x + (i + 0.5) * a - w / 2, y + (j + 0.5) * b, z])); return merge(o); };
 
 export {plane, ball, std, lit, cloth, Glow, Live, Point, Key, quilt};

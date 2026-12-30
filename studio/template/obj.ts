@@ -1,8 +1,8 @@
 // The main object of a designed place: its shapes, real size and where the camera looks for a close-up of one part. No canvas here: the framing checks run it too.
 import * as THREE from 'three';
-import type {V3} from '../../hotel-tv/src/engine/core/clock';
+import type {V3} from '../../engine/src/engine/core/clock';
 import {at, rb, merge, ball, HP, type Geo} from './geo';
-import {P, OBJ, objTop, ownAt, type Part, type Place} from './project';
+import {P, OBJ, BIG, LEAN, roomK, objTop, ownAt, type Part, type Place} from './project';
 const DEG = Math.PI / 180, O3: V3 = [0, 0, 0];
 const vase = new THREE.LatheGeometry([[0, 0], [0.24, 0], [0.27, 0.05], [0.4, 0.25], [0.5, 0.52], [0.44, 0.74], [0.25, 0.88], [0.24, 0.93], [0.33, 1], [0.27, 1], [0.19, 0.93]].map(([x, y]) => new THREE.Vector2(x, y - 0.5)), 40);
 const TILE = 0.5, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -65,20 +65,23 @@ const SHAPE: Record<Exclude<Part['shape'], keyof typeof MAKE>, (w: number, h: nu
 };
 /** all layers of a part at its real size */
 const layers = (q: Part): [Layer, Geo][] => isBeast(q.shape) ? (Object.entries(beast(q.shape)) as [Layer, Geo][]).map(([k, g]) => [k, at(g, O3, O3, [q.w, q.h, q.d])]) : [['body', q.shape === 'box' ? SHAPE.box(q.w, q.h, q.d) : wrapUV(SHAPE[q.shape](q.w, q.h, q.d), (Math.PI * (q.w + q.d)) / 2, q.shape === 'ring' ? q.h * 3 : q.h)]];
-export type Obj = {geos: {g: Geo; part: number; layer: Layer; turns: number[]}[]; k: number; p: V3; w: number; h: number; base: number; x: number; focus: [V3, number]; fall: V3; drop: V3};
+export type Obj = {geos: {g: Geo; part: number; layer: Layer; turns: number[]}[]; k: number; p: V3; w: number; h: number; base: number; x: number; z: number; dep: number; big: boolean; focus: [V3, number]; fall: V3; drop: V3};
+/** how wide a real-size object may be, and how far to the right it may reach: beside the way, on this side of a cliff, between the houses of a street */
+const real = (p: Place) => p.kind === 'outdoors' && p.land !== 'none', roomFor = (p: Place) => (!real(p) ? (p.kind === 'indoors' ? 10 : 12) : p.land === 'coast' || p.land === 'canyon' ? 7 : p.land === 'town' ? 8 : 16), edge = (p: Place) => (real(p) && p.way !== 'none' ? {railway: 2.6, road: 1.2, path: 2, river: 1.6}[p.way] : 99);
 const MADE = new Map<number, Obj | null>();
 export const objOf = (i: number): Obj | null => { if (!MADE.has(i)) MADE.set(i, make(P.places[i])); return MADE.get(i)!; };
 const make = (pl: Place): Obj | null => {
   const o = pl?.object; if (!o) return null;
-  const one = o.parts.map((q) => layers(q).map(([layer, g]) => ({layer, g: at(g, [q.x, q.y, q.z], [q.rx * DEG, q.ry * DEG, q.rz * DEG])})));
+  const one = o.parts.map((q) => layers(q).map(([layer, g]) => { const n = q.grid, put = (i: number, j: number) => at(g, [q.x + i * (n?.dx ?? 0), q.y + j * (n?.dy ?? 0), q.z], [q.rx * DEG, q.ry * DEG, q.rz * DEG]); return {layer, g: n ? merge(Array.from({length: n.nx * n.ny}, (_, m) => put(m % n.nx, Math.floor(m / n.nx)))) : put(0, 0)}; }));
   // copies are the same geometry placed again: eight detailed frogs baked together ran the graphics memory out
   const geos = one.flatMap((l, n) => l.map((q) => ({part: n, ...q, turns: Array.from({length: o.parts[n].copies}, (_, j) => (j / o.parts[n].copies) * Math.PI * 2)})));
-  const b = new THREE.Box3(), v = V(0, 0, 0); geos.forEach(({g, turns}) => { const p = g.attributes.position; for (const t of turns) { const C = Math.cos(t), S = Math.sin(t); for (let i = 0; i < p.count; i += 3) b.expandByPoint(v.set(p.getX(i) * C + p.getZ(i) * S, p.getY(i), p.getZ(i) * C - p.getX(i) * S)); } }); const s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), k = Math.min(o.height / Math.max(0.01, s.y), OBJ.w / Math.max(0.01, s.x, s.z)), h = s.y * k, w = Math.max(s.x, s.z) * k, base = o.stand ? objTop(h) : 0, p: V3 = [-c.x * k, -b.min.y * k, -c.z * k], x = w > 1.2 ? 0.3 : 0.02;
+  const b = new THREE.Box3(), v = V(0, 0, 0); geos.forEach(({g, turns}) => { const p = g.attributes.position; for (const t of turns) { const C = Math.cos(t), S = Math.sin(t); for (let i = 0; i < p.count; i += 3) b.expandByPoint(v.set(p.getX(i) * C + p.getZ(i) * S, p.getY(i), p.getZ(i) * C - p.getX(i) * S)); } }); const s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), big = o.height > BIG, most = big ? roomFor(pl) : OBJ.w, k = Math.min(o.height / Math.max(0.01, s.y), most / Math.max(0.01, s.x, big ? 0 : s.z), big ? (real(pl) ? 12 : 4.6) / Math.max(0.01, s.z) : 99), h = s.y * k, w = (big ? s.x : Math.max(s.x, s.z)) * k, dep = s.z * k, z = big ? -(2.5 + dep / 2) : OBJ.z, base = o.stand ? objTop(h) : 0, p: V3 = [-c.x * k, -b.min.y * k, -c.z * k], x = big ? Math.min(0.3, edge(pl) + LEAN * z - w / 2) : w > 1.2 ? 0.3 : 0.02;
+  if (big) for (const {g} of geos) { const u = g.attributes.uv, f = (k * TILE) / 1.3; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * f, u.getY(i) * f); }   // the surface keeps its real size
   const g = one[Math.min(o.focus, one.length - 1)][0].g; g.computeBoundingBox(); const fs = g.boundingBox!.getSize(new THREE.Vector3()), fc = g.boundingBox!.getCenter(new THREE.Vector3());
   // where the loose part lands: in the open mouth (or on top) of a part right under it, else on the floor. fall = that spot, drop = the way there
   const size = (n: number) => { const q = new THREE.Box3(); one[n].forEach(({g}) => { g.computeBoundingBox(); q.union(g.boundingBox!); }); return q; }, L = Math.min(o.loose ?? o.focus, one.length - 1), A = size(L), m = A.getCenter(new THREE.Vector3()), r = (A.max.y - A.min.y) / 2;
   const under = one.map((_, n) => n).filter((n) => n !== L).map((n) => ({q: size(n), beast: isBeast(o.parts[n].shape)})).filter(({q}) => q.max.y < A.min.y + r * 0.5 && Math.abs(m.x - (q.min.x + q.max.x) / 2) < (q.max.x - q.min.x) / 2 && m.z > q.min.z - 0.1 && m.z < q.max.z + 0.1).sort((a, b) => b.q.max.y - a.q.max.y)[0];
   const to: V3 = under ? [m.x, under.q.max.y + r * (under.beast ? 0.1 : 1), under.beast ? (under.q.min.z + under.q.max.z) / 2 : m.z] : [m.x, (-base - p[1]) / k + r, m.z + r];
-  return {geos, k, p, w, h, base, x, fall: [to[0], to[1] - r, to[2]], drop: [0, to[1] - m.y, to[2] - m.z], focus: [[x + p[0] + fc.x * k, base + p[1] + fc.y * k, OBJ.z + p[2] + fc.z * k], Math.max(0.2, (Math.max(fs.x, fs.y, fs.z) * k) / 2)]};
+  return {geos, k, p, w, h, base, x, z, dep, big, fall: [to[0], to[1] - r, to[2]], drop: [0, to[1] - m.y, to[2] - m.z], focus: [[x + p[0] + fc.x * k, base + p[1] + fc.y * k, z + p[2] + fc.z * k], Math.max(0.2, (Math.max(fs.x, fs.y, fs.z) * k) / 2)]};
 };
 export const objAt = (i: number, q: V3): V3 => [ownAt(i)[0] + q[0], q[1], q[2]];

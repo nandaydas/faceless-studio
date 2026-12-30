@@ -3,8 +3,8 @@ import React, {useEffect, useMemo, useState} from 'react';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {delayRender, continueRender, cancelRender, staticFile} from 'remotion';
-import {lookToon, lookColor} from '../../hotel-tv/src/engine/look/look';
-import type {V3} from '../../hotel-tv/src/engine/core/clock';
+import {lookToon, lookColor} from '../../engine/src/engine/look/look';
+import type {V3} from '../../engine/src/engine/core/clock';
 
 const TEX = ['aerial_sand', 'brown_mud_rocks_01', 'cliff_side', 'metal_plate', 'castle_brick_07', 'castle_wall_slates', 'wood_planks', 'marble_tiles'] as const;
 

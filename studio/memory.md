@@ -16,7 +16,11 @@ Claude reads this before every script, shot plan and posting kit. Edit it freely
 - Every scene is alive: birds, dust, leaves, smoke, sweat, tears, steam, Zs over sleepers, cobwebs in old places.
 - Characters, places and logos are original. Films and their characters may be named in words, not drawn.
 - No panic faces with huge teeth and eyes. For bad news use a slump and a sad face.
-- Something useful on screen in the first frame.
+- The first frame already shows the odd act going on, never a view or people standing.
+- What the voice names is what the picture shows, at that moment, and nobody stands in front of it.
+- People work with real tools while others react.
+
+- Real, full-size places: a house in the story is as big as a house, with small people in front of it. Fires, floods, trains and working machines happen live in the world, never as a small model.
 
 ## Voice and sound
 - I record the voice in ElevenLabs. Write for speaking: commas and full stops where I should pause.

@@ -3,7 +3,7 @@ import React, {useMemo} from 'react';
 import * as THREE from 'three';
 import {now} from './light';
 import {RectAreaLightUniformsLib} from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
-import {cl, ease, pop, type V3} from '../../hotel-tv/src/engine/core/clock';
+import {cl, ease, pop, type V3} from '../../engine/src/engine/core/clock';
 import {CRASH, HANG, SPACE, VAULT, SEA, BEACH, POD, PLINTH, VPOD} from './places';
 import {rnd} from './kit';
 import {usePH, Prop, type PH, type TexN} from './ph';

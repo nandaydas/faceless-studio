@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - run: choco install ffmpeg -y --no-progress | Select-Object -Last 3
-      - run: cd hotel-tv; npm ci
+      - run: cd engine; npm ci
       - run: |
           python -m venv "$HOME\.faceless-shorts\venv"; & "$HOME\.faceless-shorts\venv\Scripts\pip" install -q faster-whisper numpy
           python -m venv "$HOME\tools\chatterbox-venv"; & "$HOME\tools\chatterbox-venv\Scripts\pip" install -q numpy scipy pyloudnorm

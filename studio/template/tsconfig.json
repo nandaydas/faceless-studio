@@ -1,1 +1,1 @@
-{"extends": "../../hotel-tv/tsconfig.json", "compilerOptions": {"paths": {"@story/*": ["./*"]}, "noEmit": true}, "include": ["../../hotel-tv/src/engine/**/*", "./**/*", "../../hotel-tv/src/Root.tsx", "../../hotel-tv/src/index.ts"]}
+{"extends": "../../engine/tsconfig.json", "compilerOptions": {"paths": {"@story/*": ["./*"]}, "noEmit": true}, "include": ["../../engine/src/engine/**/*", "./**/*", "../../engine/src/Root.tsx", "../../engine/src/index.ts"]}

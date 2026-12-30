@@ -1,1 +1,1 @@
-export * from '../../hotel-tv/src/engine/core/clock';
+export * from '../../engine/src/engine/core/clock';

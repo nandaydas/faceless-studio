@@ -1,7 +1,7 @@
 // bastion: shared Canvas2D + Three.js mesh helpers
 import React from 'react';
 import * as THREE from 'three';
-import type {V3} from '../../hotel-tv/src/engine/core/clock';
+import type {V3} from '../../engine/src/engine/core/clock';
 const INKC = '#241726', FONT = '"Archivo Black", Impact, sans-serif';
 export const cv = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')!] as const; };
 export const tx = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };

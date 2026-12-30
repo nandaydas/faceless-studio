@@ -1293,6 +1293,20 @@ export function markTex(k: 'tear' | 'stream' | 'puff' | 'zed' | 'line' | 'gold' 
     if (k === 'vein') for (const [w, c] of [[0.02, INK], [0.011, '#e2382e']] as [number, string][]) for (let i = 0; i < 4; i++) { g.save(); g.rotate(i * Math.PI / 2); g.beginPath(); g.moveTo(0.012, 0.042); g.quadraticCurveTo(0.012, 0.012, 0.042, 0.012); g.lineWidth = w; g.strokeStyle = c; g.stroke(); g.restore(); }
   });
 }
+/** a thing in the hand; the grip is at the origin, y points down */
+export type Tool = 'hammer' | 'spade' | 'saw' | 'broom' | 'pencil' | 'notebook' | 'box' | 'cup';
+export function toolTex(k: Tool): PartTex {
+  return mk('tool:' + k, 0.8, 1.0, 0.4, 0.4, 700, (g) => { const W = '#b07a44', M = '#a9b0bd', box = (x: number, y: number, w: number, h: number, c: string, r = 0.008) => { g.beginPath(); g.roundRect(x, y, w, h, r); fillInk(g, c, 0.009); }, shade = (x: number, y: number, w: number, h: number) => { g.fillStyle = 'rgba(40,20,40,.22)'; g.fillRect(x, y, w, h); };
+    if (k === 'hammer') { box(-0.015, -0.22, 0.03, 0.27, W); box(-0.075, -0.28, 0.13, 0.075, M, 0.014); shade(-0.07, -0.23, 0.12, 0.02); g.beginPath(); g.moveTo(0.055, -0.275); g.lineTo(0.1, -0.25); g.lineTo(0.055, -0.215); g.closePath(); fillInk(g, M, 0.008); }
+    if (k === 'spade') { box(-0.014, -0.2, 0.028, 0.56, W); box(-0.05, -0.225, 0.1, 0.028, '#8a5a30'); g.beginPath(); g.moveTo(-0.075, 0.33); g.lineTo(0.075, 0.33); g.lineTo(0.07, 0.46); g.quadraticCurveTo(0, 0.56, -0.07, 0.46); g.closePath(); fillInk(g, M, 0.01); shade(-0.004, 0.34, 0.008, 0.16); }
+    if (k === 'broom') { box(-0.013, -0.24, 0.026, 0.6, W); g.beginPath(); g.moveTo(-0.045, 0.34); g.lineTo(0.045, 0.34); g.lineTo(0.12, 0.54); g.lineTo(-0.12, 0.54); g.closePath(); fillInk(g, '#dcb45c', 0.01); g.lineWidth = 0.005; g.strokeStyle = 'rgba(70,40,20,.6)'; for (let i = -3; i < 4; i++) { g.beginPath(); g.moveTo(i * 0.011, 0.37); g.lineTo(i * 0.031, 0.53); g.stroke(); } box(-0.05, 0.345, 0.1, 0.022, '#a8402e'); }
+    if (k === 'saw') { g.beginPath(); g.moveTo(0.04, -0.045); g.lineTo(0.37, -0.02); g.lineTo(0.37, 0.02); for (let i = 0; i < 11; i++) { g.lineTo(0.355 - i * 0.03, 0.055); g.lineTo(0.34 - i * 0.03, 0.03); } g.closePath(); fillInk(g, '#c3cad6', 0.008); g.beginPath(); g.roundRect(-0.05, -0.06, 0.1, 0.12, 0.03); g.roundRect(-0.02, -0.03, 0.04, 0.06, 0.015); g.fillStyle = W; g.fill('evenodd'); inkS(g, 0.009); }
+    if (k === 'pencil') { g.save(); g.rotate(0.5); box(-0.009, -0.11, 0.018, 0.13, '#f0b63a', 0.004); g.restore(); }
+    if (k === 'notebook') { box(-0.115, -0.08, 0.23, 0.15, '#7a3a30'); box(-0.103, -0.072, 0.1, 0.13, '#f6efdc', 0.004); box(0.003, -0.072, 0.1, 0.13, '#f6efdc', 0.004); g.fillStyle = '#8a8090'; for (let i = 0; i < 5; i++) { g.fillRect(-0.09, -0.05 + i * 0.022, 0.07, 0.005); if (i < 3) g.fillRect(0.016, -0.05 + i * 0.022, 0.07, 0.005); } }
+    if (k === 'box') { box(-0.18, -0.13, 0.36, 0.25, '#b9834c'); for (const y of [-0.045, 0.04]) shade(-0.175, y, 0.35, 0.007); box(-0.18, -0.13, 0.045, 0.25, '#9a6838'); box(0.135, -0.13, 0.045, 0.25, '#9a6838'); }
+    if (k === 'cup') { g.beginPath(); g.arc(0.05, -0.01, 0.024, 0, 7); inkS(g, 0.012); box(-0.04, -0.05, 0.085, 0.085, '#f4efe4', 0.016); shade(-0.036, 0.012, 0.077, 0.012); }
+  });
+}
 export function sweatTex(): PartTex {
   return mk('sweat', 0.07, 0.1, 0.035, 0.02, 900, (g) => {
     g.beginPath(); g.moveTo(0, -0.008); g.quadraticCurveTo(0.03, 0.035, 0.018, 0.055); g.quadraticCurveTo(0, 0.07, -0.018, 0.055); g.quadraticCurveTo(-0.03, 0.035, 0, -0.008); g.closePath(); fillInk(g, '#9fd8f0', 0.007);

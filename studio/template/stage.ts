@@ -1,12 +1,12 @@
 // bastion: who stands where, what they do, and what every set is doing, per frame.
 import {TOTAL, shotAt, cl, ease, T, SHOT_REAL as R, shotEndReal, type V3} from './clock14';
-import {autoGaze} from '../../hotel-tv/src/engine/core/staging';
-import {setRC} from '../../hotel-tv/src/engine/chars/charparts';
-import {PersonP, seq} from '../../hotel-tv/src/engine/chars/rig';
-import type {CarP, MeterP, Things} from '../../hotel-tv/src/engine/kits/downtown/street';
-import type {CartP} from '../../hotel-tv/src/engine/kits/grocery/store';
+import {autoGaze} from '../../engine/src/engine/core/staging';
+import {setRC} from '../../engine/src/engine/chars/charparts';
+import {PersonP, seq} from '../../engine/src/engine/chars/rig';
+import type {CarP, MeterP, Things} from '../../engine/src/engine/kits/downtown/street';
+import type {CartP} from '../../engine/src/engine/kits/grocery/store';
 import {CRASH, HANG, VAULT, SEA, BEACH, type Where} from './places';
-import {LOOKS, type Expr, type Who} from '../../hotel-tv/src/engine/chars/charparts';
+import {LOOKS, type Expr, type Who} from '../../engine/src/engine/chars/charparts';
 import {FAINT, faintAt} from './alive';
 import {objOf} from './obj';
 import {P as DATA, WHERE, lineOf, placeNo, ownAt, key, runOf, showsObject, showsSign, type Run, type Cam} from './project';
@@ -35,6 +35,8 @@ DATA.cast.slice(0, 6).forEach((c, i) => { const L = LOOKS as Record<string, any>
 const SPOT: Record<string, [V3, V3]> = {beach: [[BEACH[0] - 0.35, 0, -0.35], [BEACH[0] - 1.25, 0, -0.2]], vault: [[VAULT[0] - 0.45, 0, -0.9], [VAULT[0] + 0.55, 0, -0.9]], hang: [[HANG[0] - 0.45, 0.06, -0.6], [HANG[0] + 0.55, 0.06, -0.6]], crash: [[CRASH[0] - 0.4, 0, 0.0], [CRASH[0] - 1.2, 0, 0.1]]};
 export const spotOf = (scene: keyof typeof WHERE, i: number): V3 => (scene === 'sea' ? [sx + SHIPS[i].p[0] - 1.0, 0.6, SHIPS[i].p[2]] : placeNo(scene) >= 0 ? [ownAt(placeNo(scene))[0] + [-0.62, 0.64, 0.02][i], 0, [-0.3, -0.3, 0.0][i]] : SPOT[WHERE[scene]]?.[i] ?? [0, 0, 0]);
 type Line = (typeof DATA.lines)[number];
+/** what the app calls an action -> the pose of the engine and the thing in the hand */
+const WORK: Record<string, [string, PersonP['tool']]> = {hammer: ['hammer', 'hammer'], dig: ['dig', 'spade'], saw: ['saw', 'saw'], sweep: ['sweep', 'broom'], write: ['type', 'notebook'], carry: ['haul', 'box'], sip: ['sip', 'cup']};
 export const isDown = (q?: {act: string}) => q?.act === 'fall' || q?.act === 'lie';
 /** the acts of person c along a flight. Between their own lines they stay where they are; who went down stays down until a line has them do something else */
 const actOf = (r: Run, i: number, c: number): {act: string; expr: string} => {
@@ -80,11 +82,11 @@ export const cutAt = (i: number) => {
 export const flatIn = (i: number, second: boolean) => { const q = DATA.lines[i].who[0]; return q?.act === 'lie' || (q?.act === 'fall' && second && cutAt(i) >= faintAt(i) + FAINT); };
 export function stage(f: number): Stage {
   const s = shotAt(f), l = lineOf(s.name), t = f / 30, P: PersonP[] = [], where = WHERE[l.scene] as Where, sink = l.scene === 'sea' ? s.t : 0, li = DATA.lines.indexOf(l), r = runOf(li), sea = l.scene === 'sea';
-  if (l.scene !== 'space') r.who.forEach((c, i) => { if (!SEAT[c]) return; const at = spotsOf(r).get(c)!, side = at[0] < mid(l.scene) ? 1 : -1, w = comes(r, c, at, t), name = (q: {act: string}) => (isDown(q) && sea ? 'slump' : q.act === 'phone' ? 'call' : q.act) as any;
+  if (l.scene !== 'space') r.who.forEach((c, i) => { if (!SEAT[c]) return; const at = spotsOf(r).get(c)!, side = at[0] < mid(l.scene) ? 1 : -1, w = comes(r, c, at, t), name = (q: {act: string}) => (isDown(q) && sea ? 'slump' : q.act === 'phone' ? 'call' : WORK[q.act]?.[0] ?? q.act) as any;
     if (w) { if (w.u > 0) P.push({who: SEAT[c], p: w.p, act: 'walk', view: 'side', dir: w.dir, expr: 'neutral', seed: 5 + c * 4} as PersonP); return; }
     const q = actOf(r, li, c), was = li > r.a ? actOf(r, li - 1, c) : null, same = was && was.act === q.act && was.expr === q.expr, dn = isDown(q) && !sea, up = !dn && !sea && isDown(was ?? undefined), a = Math.round((faintAt(li) - R[key(li)]) * 30);
     const from = [0, was ? name(was) : 'idle', (was?.expr ?? 'neutral') as Expr] as [number, any, Expr], o = {...(same && !(dn && q.act === 'fall') ? {act: name(q), expr: q.expr as Expr, lf: 999} : q.act === 'lie' || !dn ? was || !dn ? seq(s.lf, [from, [5, name(q), q.expr as Expr]]) : {act: 'lie' as const, expr: q.expr as Expr, lf: s.lf} : seq(s.lf, [[0, from[1], 'worried'], [Math.max(4, a - 24), 'fall', 'worried'], [a + Math.round(FAINT * 30) - 4, 'lie', q.expr as Expr]])),
-      down: dn ? side * (q.act === 'lie' ? 1 : topple(t - faintAt(li))) : up ? side * (1 - ease(s.lf / 22)) : undefined, talk: q.act === 'phone', view: 'front' as const, gaze: 'cam' as const, seed: 5 + c * 4};
+      down: dn ? side * (q.act === 'lie' ? 1 : topple(t - faintAt(li))) : up ? side * (1 - ease(s.lf / 22)) : undefined, talk: q.act === 'phone', tool: WORK[q.act]?.[1], view: 'front' as const, gaze: 'cam' as const, seed: 5 + c * 4};
     if (sea) { const S = SHIPS[i], g = shipAt(i, f, sink), dx = -1.0 * S.s; P.push({who: SEAT[c], p: [sx + S.p[0] + dx * Math.cos(g.a) * Math.cos(S.ry), g.y + dx * Math.sin(g.a) + 0.02, S.p[2] - dx * Math.sin(S.ry) * 0.9], inCar: true, bg: i > 0, ...o} as PersonP); }
     else P.push({who: SEAT[c], p: at, ...o} as PersonP); });
   autoGaze(P, []);

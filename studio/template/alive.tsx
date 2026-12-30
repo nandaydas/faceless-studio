@@ -6,14 +6,16 @@ import {WORDS_REAL} from './timeline';
 import {now} from './light';
 import {cv, tx, rnd} from './kit';
 import {at, rb, merge, cyl, Me, plane, canvases, std, Glow, type Geo} from './geo';
-import {P, OBJ, SIGN, key, placeNo, signOf, runOf, type Line} from './project';
+import {P, OBJ, BIG, roomK, SIGN, key, placeNo, signOf, runOf, type Line} from './project';
 import {objOf} from './obj';
 import {skinned} from './skins';
 const flat = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({side: THREE.DoubleSide, toneMapped: false, ...o});
 const memo = <T,>(f: () => T) => { let v: T | null = null; return () => (v ??= f()); };
 const soft = memo(() => flat({map: canvases().glow, transparent: true, depthWrite: false}));
-/** the main object's action starts a third into the line; tools/bed.py uses the same moment for its sound */
-export const FALL = 0.42, startOf = (i: number) => { const a = R[key(i)]; return a + 0.35 * (shotEndReal(key(i)) - a); };
+/** the main object's action starts a third into the line, in the first line right away; tools/bed.py uses the same moment for its sound */
+/** a small part falls this fast; one of a real-size object takes longer (same rule in tools/bed.py) */
+const fallOf = (l: Line) => ((P.places[placeNo(l.scene)]?.object?.height ?? 0) > BIG ? 0.9 : 0.42);
+export const startOf = (i: number) => { const a = R[key(i)]; return a + (i ? 0.35 : 0.08) * (shotEndReal(key(i)) - a); };   // in the first line something happens at once
 /** a person who falls starts to go down here and hits the floor FAINT seconds later: on the word that says so ("drops", "collapsed", "went down"), else early in the line. tools/bed.py puts the thud at the same moment */
 const DOWN = /^\W*(drop|fall|fell|collaps|faint|toppl|tumbl|slip|trip|crash|down\b|गिर|फिसल|लुढ|बेहोश)/i;
 export const FAINT = 0.8, faintAt = (i: number) => { const a = R[key(i)], b = shotEndReal(key(i)), w = WORDS_REAL.find(([q, s]) => s >= a - 0.01 && s < b && DOWN.test(q)); return w ? Math.max(a + 0.15, Math.min(b - 1.1, w[1] - 0.32)) : a + 0.24 * (b - a); };
@@ -23,17 +25,23 @@ const turned = (i: number, t: number) => { let a = 0; for (let k = runOf(i).a; k
 /** the main object at this frame: how far the loose part has fallen (0-1) and seconds since it landed, and how the whole thing moves */
 export const moveAt = (f: number) => {
   const i = lineNo(f), l = P.lines[i], t = f / 30 - startOf(i), on = l.move !== 'none' && t > 0, same = (q: Line) => q.scene === l.scene;
-  const before = P.lines.slice(0, i).some((q) => same(q) && q.move === 'drop'), dropping = l.move === 'drop', u = cl(t / FALL), v = t - FALL;
+  const before = P.lines.slice(0, i).some((q) => same(q) && q.move === 'drop'), dropping = l.move === 'drop', FALL = fallOf(l), low = -Math.max(1.4, (objOf(placeNo(l.scene))?.big ? objOf(placeNo(l.scene))!.h : 0) * 1.05), u = cl(t / FALL), v = t - FALL;
   const fell = dropping ? (t <= 0 ? 0 : u < 1 ? u * u : 1 - 0.09 * Math.abs(Math.sin(v * 11)) * Math.exp(-v * 7)) : before ? 1 : 0;
   const sh = l.move === 'shake' && on ? Math.min(1, t * 6) * Math.exp(-Math.max(0, t - 1.2) * 2) : dropping && v > 0 ? 0.5 * Math.exp(-v * 9) : 0;
-  return {fell, since: dropping ? v : -1, ry: turned(i, f / 30) + 0.02 * sh * Math.sin(t * 47), rz: 0.022 * sh * Math.sin(t * 58), x: 0.018 * sh * Math.sin(t * 71), y: P.lines.slice(i + 1, runOf(i).b + 1).some((q) => q.move === 'rise') && l.move !== 'rise' ? -1.4 : l.move === 'rise' ? -1.4 * (1 - cl((f / 30 - R[key(i)]) / 1.1)) ** 3 : 0, shaking: l.move === 'shake' && on};
+  return {fell, since: dropping ? v : -1, ry: turned(i, f / 30) + 0.02 * sh * Math.sin(t * 47), rz: 0.022 * sh * Math.sin(t * 58), x: 0.018 * sh * Math.sin(t * 71), y: P.lines.slice(i + 1, runOf(i).b + 1).some((q) => q.move === 'rise') && l.move !== 'rise' ? low : l.move === 'rise' ? low * (1 - cl((f / 30 - R[key(i)]) / 1.1)) ** 3 : 0, shaking: l.move === 'shake' && on};
 };
 /** where part n of the main object of place i is by now, against how it was built: every line moves its parts from where the line before left them. null = never moved in this video */
 const REST = {x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, size: 1, heat: 0};
+const AXES = ['x', 'y', 'z', 'rx', 'ry', 'rz'] as const;
 export const shiftAt = (f: number, i: number, n: number) => {
-  const own = P.lines.filter((l) => placeNo(l.scene) === i).flatMap((l) => l.shifts.filter((q) => q.part === n)); if (!own.length) return null; const t = f / 30, o = {...REST};
-  P.lines.forEach((l, k) => { const q = placeNo(l.scene) === i && l.shifts.find((x) => x.part === n), a = startOf(k); if (!q || t < a) return; const u = ease((t - a) / Math.min(2.2, Math.max(0.5, 0.85 * (shotEndReal(key(k)) - a)))); for (const j of Object.keys(REST) as (keyof typeof REST)[]) o[j] += (q[j] - o[j]) * u; });
-  return {...o, hinge: own[0].hinge, warms: own.some((q) => q.heat > 0)};
+  const all = P.lines.flatMap((l, k) => (placeNo(l.scene) === i ? l.shifts.filter((q) => q.part === n).slice(0, 1).map((q) => ({q, a: startOf(k), d: shotEndReal(key(k)) - startOf(k)})) : [])); if (!all.length) return null;
+  const t = f / 30, o = {...REST}, w = {x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0}, on = all.filter((s) => t >= s.a), beat = on.filter(({q}) => q.loop === 'swing' || q.loop === 'pump').pop()?.q.loop;
+  on.forEach(({q, a, d}, m) => { const u = ease((t - a) / Math.min(2.2, Math.max(0.5, 0.85 * d))), loop = q.loop ?? 'none', turn = loop === 'turn';
+    for (const j of Object.keys(REST) as (keyof typeof REST)[]) if (loop === 'none' || j === 'size' || j === 'heat' || (turn && j.length === 1)) o[j] += (q[j] - o[j]) * u;   // a looping part keeps going round the spot it was left in
+    for (const j of AXES) w[j] += ((loop === 'swing' || loop === 'pump' ? q[j] : 0) - w[j]) * ease((t - a) / 0.8);
+    if (turn) { const s = Math.min(t, on[m + 1]?.a ?? t) - a, g = s < 0.6 ? (s * s) / 1.2 : s - 0.3; for (const j of ['rx', 'ry', 'rz'] as const) o[j] += q[j] * g; } });   // degrees a second, after a soft start
+  const s = beat === 'pump' ? 0.5 - 0.5 * Math.cos(t * 5.2) : Math.sin(t * 3.5); for (const j of AXES) o[j] += w[j] * s;
+  return {...o, hinge: all[0].q.hinge, warms: all.some(({q}) => q.heat > 0)};
 };
 /** a ring of dust that rolls outward, with white burst lines, `t` seconds after something landed */
 const Puff: React.FC<{p: V3; t: number; s?: number; c?: string; lines?: boolean}> = ({p, t, s = 1, c = '#d8c4a4', lines = true}) => {
@@ -65,7 +73,7 @@ const Sparks: React.FC<{p: V3; t: number}> = ({p, t}) => { const m = useMemo(() 
 /** a cobweb hanging in a corner: spokes and sagging threads */
 const WEB = memo(() => { const [c, g] = cv(512, 512); g.lineCap = 'round'; const S = 8, q = (i: number, r: number): [number, number] => { const a = (i / S) * Math.PI / 2; return [4 + Math.cos(a) * r, 4 + Math.sin(a) * r]; }, len = [505, 440, 486, 400, 470, 420, 498, 430, 505]; for (const [col, k] of [['rgba(30,22,40,.55)', 2.1], ['rgba(248,246,252,1)', 1]] as [string, number][]) { g.strokeStyle = col; g.lineWidth = 4.4 * k; for (let i = 0; i <= S; i++) { g.beginPath(); g.moveTo(4, 4); g.lineTo(...q(i, len[i])); g.stroke(); } g.lineWidth = 3 * k; for (let r = 60; r < 430; r += 44) for (let i = 0; i < S; i++) { if ((r * 7 + i * 13) % 11 === 0) continue; const [x0, y0] = q(i, r), [x1, y1] = q(i + 1, r), [mx, my] = q(i + 0.5, r * 0.84); g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(mx, my, x1, y1); g.stroke(); } } return flat({map: tx(c), transparent: true, depthWrite: false, opacity: 0.9}); });
 const Webs: React.FC<{i: number; t: number}> = ({i, t}) => { const o = objOf(i), dark = useMemo(() => std({color: '#1a1420', roughness: 0.5}), []), spider = useMemo(() => merge([at(new THREE.SphereGeometry(0.03, 12, 10), [0, 0, 0]), at(new THREE.SphereGeometry(0.018, 10, 8), [0, -0.036, 0]), ...[-1, 1].flatMap((s) => [0, 1, 2, 3].map((n) => at(cyl(0.0035, 0.085), [s * 0.045, 0.012 - n * 0.013, 0.006], [0, 0, s * (0.8 + n * 0.3)])))]), []), y = 2.15 + 0.16 * Math.sin(t * 0.9), W = (p: V3, s: number, fx = 1, rz = 0, k = 0) => <Me key={k} g={plane} m={WEB()} p={p} s={[fx * s, s, 1]} r={[0, 0, rz + 0.01 * Math.sin(t * 1.3 + k)]} cast={false} order={3} />;
-  return <>{W([-1.05, 2.42, -2.72], 1.3, 1, 0, 1)}{W([1.1, 2.46, -2.7], 1.2, -1, 0, 2)}{W([-1.3, 0.55, -2.2], 0.9, 1, Math.PI / 2, 3)}{o && W([o.x + o.w * 0.36, o.base + o.h * 0.72, OBJ.z + o.w * 0.34], Math.min(0.62, o.h * 0.4), -1, 0, 4)}{o && o.base > 0 && W([o.x - 0.3, o.base * 0.62, OBJ.z + 0.42], 0.4, 1, 0, 5)}
+  return <>{W([-1.05, 2.42, -2.72], 1.3, 1, 0, 1)}{W([1.1, 2.46, -2.7], 1.2, -1, 0, 2)}{W([-1.3, 0.55, -2.2], 0.9, 1, Math.PI / 2, 3)}{o && W([o.x + o.w * 0.36, o.base + o.h * 0.72, o.z + o.w * 0.34], Math.min(0.62, o.h * 0.4), -1, 0, 4)}{o && o.base > 0 && W([o.x - 0.3, o.base * 0.62, o.z + 0.42], 0.4, 1, 0, 5)}
     <Me g={cyl(0.003, 3.3 - y)} m={WEB()} p={[-0.92, (3.3 + y) / 2, -1.9]} cast={false} /><Me g={spider} m={dark} p={[-0.92, y, -1.9]} s={1.25} cast={false} /></>; };
 
 /** facts are read from real things in the place: a board on a post, a newspaper, a scroll, a stone, a road sign */
@@ -98,11 +106,11 @@ const Sign: React.FC<{kind: string; a: string; b: string}> = ({kind, a, b}) => {
 /** everything above, for the line being drawn; the group stands at the origin of the place */
 export const Alive: React.FC<{p: V3; f: number}> = ({p, f}) => {
   const i = lineNo(f), l = P.lines[i], n = placeNo(l.scene), pl = P.places[n], o = pl ? objOf(n) : null, t = f / 30, mv = moveAt(f), sign = signOf(i), dry = !['rain', 'snow'].some((k) => l.fx.includes(k)) && l.light !== 'storm', open = pl ? pl.kind === 'outdoors' : ['beach', 'sea', 'crash'].includes(l.scene), night = l.light === 'night' || (l.light === 'place' && pl?.sky === 'night');
-  const fx = [...new Set([...P.lines.slice(runOf(i).a, i + 1).flatMap((q) => q.fx).slice(-4), ...l.fx, ...(open && dry && !night ? ['birds'] : [])])], top: V3 = o ? [o.x, o.base + o.h * 0.94, OBJ.z] : [0, 1.0, -1.6], hit = l.sfx === 'impact' || l.sfx === 'boom' ? t - R[key(i)] - 0.05 : -1, land: V3 = o ? [o.x + o.p[0] + o.fall[0] * o.k, Math.max(0.02, o.base + o.p[1] + o.fall[1] * o.k), OBJ.z + o.p[2] + o.fall[2] * o.k + 0.12] : [0, 0, -1];
+  const fx = [...new Set([...P.lines.slice(runOf(i).a, i + 1).flatMap((q) => q.fx).slice(-4), ...l.fx, ...(open && dry && !night ? ['birds'] : [])])], oz = o?.z ?? OBJ.z, front = o?.big ? oz + o.dep / 2 : oz, big = o?.big ? o.h / 2.4 : 1, top: V3 = o ? [o.x, o.base + o.h * 0.94, oz] : [0, 1.0, -1.6], hit = l.sfx === 'impact' || l.sfx === 'boom' ? t - R[key(i)] - 0.05 : -1, land: V3 = o ? [o.x + o.p[0] + o.fall[0] * o.k, Math.max(0.02, o.base + o.p[1] + o.fall[1] * o.k), oz + o.p[2] + o.fall[2] * o.k + 0.12] : [0, 0, -1];
   return <group position={p}>{fx.includes('birds') && open && <Birds t={t} />}{fx.filter((k) => AIR[k]).map((k) => <Air key={k} kind={k} t={t} />)}{fx.includes('fog') && <Fog t={t} />}
     {fx.includes('smoke') && <Plume p={open ? [1.3, 1.5, -3.6] : [top[0], top[1], top[2] - 0.1]} t={t} h={open ? 3 : 1.5} s={open ? 1.1 : 0.55} c="#5a5262" o={0.6} />}{fx.includes('steam') && <Plume p={top} t={t} h={0.9} s={0.34} c="#ffffff" o={0.5} n={9} drift={0.12} />}{fx.includes('sparks') && <Sparks p={o ? [o.focus[0][0], o.focus[0][1], o.focus[0][2]] : top} t={t} />}
     {l.scene !== 'sea' && l.who.some((q) => q.act === 'fall') && <Puff p={[0.1, 0.02, 0.4]} t={t - faintAt(i) - FAINT} s={1.3} />}
-    {pl?.old && <Webs i={n} t={t} />}
-    <Puff p={land} t={mv.since} s={0.8} />{mv.shaking && <Puff p={[top[0], 0.02, OBJ.z + 0.5]} t={((t - startOf(i)) * 1.1) % 1.2} s={1.3} lines={false} />}{l.move !== 'drop' && <Puff p={[top[0], 0.02, OBJ.z + 0.55]} t={hit} s={1.5} />}
+    {pl?.old && !open && roomK(pl) === 1 && <Webs i={n} t={t} />}
+    <Puff p={land} t={mv.since} s={0.8 * big} />{mv.shaking && <Puff p={[top[0], 0.02, front + 0.5]} t={((t - startOf(i)) * 1.1) % 1.2} s={1.3 * big} lines={false} />}{l.move !== 'drop' && <Puff p={[top[0], 0.02, front + 0.55]} t={hit} s={1.5 * big} />}
     {pl && sign && <Sign key={sign.kind + sign.a + sign.b} {...sign} />}</group>;
 };

@@ -1,4 +1,4 @@
-// Faceless Studio: a local server (127.0.0.1 only) that drives the render engine in ../hotel-tv. Start: node server.mjs
+// Faceless Studio: a local server (127.0.0.1 only) that drives the render engine in ../engine. Start: node server.mjs
 import http from 'node:http';
 import {pipeline} from 'node:stream';
 import {spawn} from 'node:child_process';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {clean, framing, coverShot, folderOf, script, blocked, shotKey, otherScript, lineOutside, newestAudio, noCap} from './project.mjs';
 import * as claude from './claude.mjs';
-const PORT = Number(process.env.STUDIO_PORT) || 4977, HERE = import.meta.dirname, ROOT = process.env.STUDIO_ROOT || path.dirname(HERE), ENGINE = path.join(path.dirname(HERE), 'hotel-tv');
+const PORT = Number(process.env.STUDIO_PORT) || 4977, HERE = import.meta.dirname, ROOT = process.env.STUDIO_ROOT || path.dirname(HERE), ENGINE = path.join(path.dirname(HERE), 'engine');
 const WIN = process.platform === 'win32', python = (venv) => path.join(os.homedir(), venv, WIN ? 'Scripts/python.exe' : 'bin/python'), PY_VOICE = python('.faceless-shorts/venv'), PY = python('tools/chatterbox-venv'), MEM = path.join(HERE, 'memory.md'), USED = path.join(HERE, 'usage.jsonl');
 if (!WIN) process.env.PATH = `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH}`;
 process.env.PYTHONUTF8 = '1';   // Windows Python would read our files in the local code page
@@ -37,13 +37,15 @@ const past = async (slug) => `Videos already made (don't repeat a topic): ${(awa
 // ---- one job at a time: rendering uses the whole computer ----
 let job = null;
 const view = () => job && {slug: job.slug, kind: job.kind, step: job.step, pct: job.pct, state: job.state, error: job.error, notes: job.notes, id: job.id};
-function run(cmd, args, opt = {}) {
+const kill = (c) => { try { WIN ? spawn('taskkill', ['/pid', c.pid, '/T', '/F'], {windowsHide: true}).on('error', console.error) : process.kill(-c.pid, 'SIGTERM'); } catch {} };
+/** opt.lost: what the program prints when its work is useless; it is stopped then and the error has lost = true */
+function run(cmd, args, {lost, okFail, ...opt} = {}) {
   return new Promise((ok, no) => {
     if (job.stop) return no(new Oops('Stopped.'));
-    const c = spawn(cmd, args, {cwd: ENGINE, detached: !WIN, windowsHide: true, ...opt, env: {...process.env, ...opt.env}}); let out = ''; job.child = c;
-    const on = (b) => { const s = b.toString().replace(/\x1b\[[0-9;]*m/g, ''); out = (out + s).slice(-60000); const m = [...s.matchAll(/(?:Rendered|Stitched|Encoded) (\d+)\/(\d+)/g)].at(-1); if (m) job.pct = Math.round((100 * m[1]) / m[2]); };
+    const c = spawn(cmd, args, {cwd: ENGINE, detached: !WIN, windowsHide: true, ...opt, env: {...process.env, ...opt.env}}); let out = '', bad = false; job.child = c;
+    const on = (b) => { const s = b.toString().replace(/\x1b\[[0-9;]*m/g, ''); out = (out + s).slice(-60000); if (lost?.test(s) && !bad) { bad = true; kill(c); } const m = [...s.matchAll(/(?:Rendered|Stitched|Encoded) (\d+)\/(\d+)/g)].at(-1); if (m) job.pct = Math.round((100 * m[1]) / m[2]); };
     c.stdout.on('data', on); c.stderr.on('data', on); c.on('error', no);
-    c.on('close', (code) => { fs.appendFile(path.join(dir(job.slug), 'work/log.txt'), `\n$ ${path.basename(cmd)} ${args.join(' ')}\n${out}\n`).catch(() => {}); if (job.stop) return no(new Oops('Stopped.')); code === 0 || opt.okFail ? ok({out, code}) : no(new Oops(out.trim().split('\n').filter((l) => /error|fail|assert/i.test(l)).slice(-3).join('\n') || `${path.basename(cmd)} stopped with code ${code}.`)); });
+    c.on('close', (code) => { fs.appendFile(path.join(dir(job.slug), 'work/log.txt'), `\n$ ${path.basename(cmd)} ${args.join(' ')}\n${out}\n`).catch(() => {}); if (job.stop) return no(new Oops('Stopped.')); if (bad) return no(Object.assign(new Oops('The graphics card ran out of room. Close other programs and browser tabs, then try again.'), {lost: true})); code === 0 || okFail ? ok({out, code}) : no(new Oops(out.trim().split('\n').filter((l) => /error|fail|assert/i.test(l)).slice(-3).join('\n') || `${path.basename(cmd)} stopped with code ${code}.`)); });
   });
 }
 const step = (s) => { job.step = s; job.pct = null; };
@@ -54,7 +56,8 @@ async function build(slug, p) {   // voice timing, then the story folder the eng
   if (existsSync(S) && !existsSync(path.join(S, 'project.json'))) throw new Oops('This project has a story folder the app did not make, so it was left alone.');
   await fs.rm(S, {recursive: true, force: true}); await fs.cp(path.join(HERE, 'template'), S, {recursive: true});
   await fs.writeFile(path.join(S, 'script.txt'), text); await fs.writeFile(path.join(S, 'project.json'), JSON.stringify({id: slug, ...p}));
-  if ((await json(report))?.text !== text) { step('Listening to the voice'); const {out} = await run(PY_VOICE, [path.join(HERE, 'tools/align.py'), path.join(D, 'voice', take), D]); await write(report, JSON.stringify({...JSON.parse(out.trim().split('\n').at(-1)), text})); }
+  const heard = await json(report), lost = !heard?.v && ((await json(path.join(D, 'words.json'))) ?? []).some(([, a, z]) => z - a > 3);   // a word of 3 s and more: listened to before align.py was repaired (v)
+  if (heard?.text !== text || lost) { step('Listening to the voice'); const {out} = await run(PY_VOICE, [path.join(HERE, 'tools/align.py'), path.join(D, 'voice', take), D]); await write(report, JSON.stringify({...JSON.parse(out.trim().split('\n').at(-1)), text, v: 2})); }
   if (otherScript(await json(report))) throw new Oops('This recording says something else than the script. It looks like the voice of another video. Add the right recording on the Voice page.');
   await run(PY_VOICE, [path.join(ENGINE, 'src/engine/tools/timeline.py'), path.join(S, 'script.txt'), path.join(D, 'words.json'), path.join(D, 'public/voice.wav'), path.join(S, 'timeline.ts'), ...(p.lines.some((l) => l.cap) ? [path.join(S, 'project.json')] : [])]);
   const tl = await fs.readFile(path.join(S, 'timeline.ts'), 'utf8'), out = lineOutside(Object.values(JSON.parse(tl.match(/SHOT_REAL[^=]*= (\{.*?\});/)[1])), Number(tl.match(/VOICE_END = ([\d.]+)/)[1]) - 1);   // the last second is silence
@@ -62,8 +65,10 @@ async function build(slug, p) {   // voice timing, then the story folder the eng
   const pub = path.join(ENGINE, 'public', slug); await link(pub, path.join(D, 'public')); if ((await fs.realpath(pub)) !== (await fs.realpath(path.join(D, 'public')))) throw new Oops(`Another video already uses the name ${slug}.`);
   return S;
 }
-const remotion = (S, args) => run(process.execPath, [path.join(ENGINE, 'node_modules/@remotion/cli/remotion-cli.js'), ...args, '--timeout=120000'],   // the default 30 s is too short without a fast graphics card
-  {env: {VIDEO_DIR: S, REMOTION_LOOK: 'lite'}});
+const draw = (S, args) => run(process.execPath, [path.join(ENGINE, 'node_modules/@remotion/cli/remotion-cli.js'), ...args, '--timeout=120000'],   // the default 30 s is too short without a fast graphics card
+  {lost: /Shader Error/, env: {VIDEO_DIR: S, REMOTION_LOOK: 'lite'}});
+/** when the graphics card is too full it drops the scene and the rest of the pictures come out white: draw again, one picture at a time */
+const remotion = (S, args) => draw(S, args).catch((e) => { if (!e.lost) throw e; step('The graphics card was full. Drawing again, slower'); return draw(S, args[0] === 'render' ? [...args, '--concurrency=1'] : args); });
 const starts = async (S) => JSON.parse((await fs.readFile(path.join(S, 'timeline.ts'), 'utf8')).match(/SHOT_REAL[^=]*= (\{.*?\});/)[1]), voiceEnd = async (S) => Number((await fs.readFile(path.join(S, 'timeline.ts'), 'utf8')).match(/VOICE_END = ([\d.]+)/)[1]);
 async function frameOf(S, i) { const R = await starts(S), a = R[`s${i + 1}`], b = R[`s${i + 2}`] ?? await voiceEnd(S) - 1; return Math.round((a + (b - a) * 0.45) * 30); }
 const kitText = (p, file) => `# Posting kit: ${p.title}\n\nFile: ${file}\nThumbnail: cover.jpg\n\n` + [['YouTube title', 'ytTitle'], ['YouTube description', 'ytDescription'], ['YouTube tags', 'ytTags'], ['Instagram / Facebook caption', 'caption'], ['Pinned comment', 'pinned'], ['Instagram poll', 'igPoll'], ['Facebook poll', 'fbPoll'], ['Facts and notes', 'notes']].map(([h, k]) => `## ${h}\n${p.kit[k] || '(not written yet)'}\n`).join('\n');
@@ -142,7 +147,7 @@ function file(req, res, f) {
 }
 async function api(req, parts, q) {
   const [what, slug, sub] = parts, m = req.method, memory = () => fs.readFile(MEM, 'utf8');
-  if (what === 'job') { if (m === 'DELETE' && job?.state === 'running') { job.stop = true; if (job.child) try { WIN ? spawn('taskkill', ['/pid', job.child.pid, '/T', '/F'], {windowsHide: true}).on('error', console.error) : process.kill(-job.child.pid, 'SIGTERM'); } catch {} } return view(); }
+  if (what === 'job') { if (m === 'DELETE' && job?.state === 'running') { job.stop = true; if (job.child) kill(job.child); } return view(); }
   if (what === 'memory') { if (m === 'PUT') await write(MEM, String((await data(req)).text ?? '').slice(0, 60000)); if (m === 'POST') { const note = String((await data(req)).note ?? '').replace(/\s+/g, ' ').trim().slice(0, 500); if (note) await fs.appendFile(MEM, `- ${note}\n`); } return {text: await memory()}; }
   if (what === 'usage') return usage(q.get('slug'));
   if (what === 'ideas' && m === 'POST') { const d = await data(req); return askClaude('', 'ideas', {about: String(d.about ?? '').slice(0, 500), shown: (Array.isArray(d.shown) ? d.shown : []).slice(-40).map((x) => String(x).slice(0, 100))}, `${await memory()}\n${await past()}`); }
